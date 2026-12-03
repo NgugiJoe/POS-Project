@@ -1,9 +1,17 @@
 import { Routes, Route } from 'react-router'
-
+import { lazy } from 'react'
 import MainLayout from './layouts/MainLayout'
-import Dashboard from './pages/Dashboard'
+
 import Placeholder from './pages/Placeholder'
 
+
+const Dashboard = lazy(
+  () => import('./pages/Dashboard'),
+)
+
+const Products = lazy(
+  () => import('./pages/Products'),
+)
 export default function App() {
   return (
     <Routes>
@@ -22,14 +30,9 @@ export default function App() {
         />
 
         <Route
-          path="products"
-          element={
-            <Placeholder
-              title="Products"
-              description="Manage products, categories and prices."
-            />
-          }
-        />
+  path="products"
+  element={<Products />}
+/>
 
         <Route
           path="inventory"

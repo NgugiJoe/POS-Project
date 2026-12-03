@@ -20,7 +20,7 @@ import {
 } from 'recharts'
 
 import StatCard from '../components/StatCard'
-
+import useCurrentDate from '../hooks/useCurrentDate'
 import {
   dashboardSummary,
   weeklySales,
@@ -31,10 +31,12 @@ import {
 import { formatCurrency } from '../utils/currency'
 
 export default function Dashboard() {
-  const today = new Intl.DateTimeFormat('en-KE', {
-    dateStyle: 'full',
-    timeZone: 'Africa/Nairobi',
-  }).format(new Date())
+  const currentDate = useCurrentDate()
+
+const today = new Intl.DateTimeFormat('en-KE', {
+  dateStyle: 'full',
+  timeZone: 'Africa/Nairobi',
+}).format(currentDate)
 
   return (
     <div className="space-y-6">

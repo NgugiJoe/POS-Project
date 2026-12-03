@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { Suspense, useState } from 'react'
 import {
   NavLink,
   Outlet,
@@ -229,8 +229,28 @@ export default function MainLayout() {
 
         {/* Current page */}
         <main className="p-4 sm:p-6 lg:p-8">
-          <Outlet />
-        </main>
+  <Suspense
+    fallback={
+      <div className="flex min-h-64 items-center
+                      justify-center">
+        <div
+          role="status"
+          className="flex items-center gap-3
+                     text-sm text-slate-500"
+        >
+          <div className="h-6 w-6 animate-spin
+                          rounded-full border-2
+                          border-brand-600
+                          border-t-transparent" />
+
+          Loading page...
+        </div>
+      </div>
+    }
+  >
+    <Outlet />
+  </Suspense>
+</main>
       </div>
     </div>
   )
