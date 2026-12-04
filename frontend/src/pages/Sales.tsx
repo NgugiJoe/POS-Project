@@ -58,7 +58,7 @@ export default function Sales() {
     })
     .sort((a, b) => b.id - a.id)
 
-  const totalRevenue = filteredSales.reduce(
+  const totalRevenue = filteredSales.reduce<number>(
     (sum, sale) => sum + sale.total,
     0,
   )
@@ -226,7 +226,7 @@ export default function Sales() {
                       <p className="mt-1 text-xs text-slate-500">
                         {paymentLabels[sale.paymentMethod]}
                         {' · '}
-                        {sale.items.reduce(
+                        {sale.items.reduce<number>(
                           (sum, item) =>
                             sum + item.quantity,
                           0,

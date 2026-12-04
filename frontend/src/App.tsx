@@ -26,6 +26,10 @@ const Sales = lazy(
   () => import('./pages/Sales'),
 )
 
+const Purchases = lazy(
+  () => import('./pages/Purchases'),
+)
+
 export default function App() {
   return (
     <Routes>
@@ -55,12 +59,7 @@ export default function App() {
 
         <Route
           path="purchases"
-          element={
-            <Placeholder
-              title="Purchases"
-              description="Manage suppliers and stock purchases."
-            />
-          }
+          element={<Purchases />}
         />
 
         <Route

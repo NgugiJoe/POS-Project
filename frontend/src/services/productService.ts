@@ -14,6 +14,20 @@ import type {
   CheckoutInput,
 } from '../types/sale'
 
+import type {
+  Supplier,
+  SupplierInput,
+  Purchase,
+  PurchaseItem,
+  PurchasePayment,
+  PurchaseInput,
+} from '../types/purchase'
+
+import {
+  getPurchasePaid,
+  getPurchaseBalance,
+} from '../types/purchase'
+
 import {
   adjustmentTypes,
   movementLabels,
@@ -23,16 +37,20 @@ import {
 const STORAGE_KEY = 'retailshop.products.v1'
 
 interface StoredData {
-  version: 3
+  version: 4
   products: Product[]
   movements: StockMovement[]
   sales: Sale[]
+  suppliers: Supplier[]
+  purchases: Purchase[]
 }
 
 interface ProductSnapshot {
   products: Product[]
   movements: StockMovement[]
   sales: Sale[]
+  suppliers: Supplier[]
+  purchases: Purchase[]
   error: string | null
 }
 
@@ -154,12 +172,12 @@ function isSale(value: unknown): value is Sale {
     return false
   }
 
-  const total = sale.items.reduce(
+  const total = sale.items.reduce<number>(
     (sum, item) => sum + item.subtotal,
     0,
   )
 
-  const costTotal = sale.items.reduce(
+  const costTotal = sale.items.reduce<number>(
     (sum, item) =>
       sum + item.unitCost * item.quantity,
     0,
@@ -186,6 +204,117 @@ function isSale(value: unknown): value is Sale {
   )
 }
 
+function isSupplier(
+  value: unknown,
+): value is Supplier {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+
+  const supplier = value as Supplier
+
+  return (
+    Number.isSafeInteger(supplier.id) &&
+    supplier.id > 0 &&
+    typeof supplier.name === 'string' &&
+    supplier.name.trim().length > 0 &&
+    typeof supplier.phone === 'string' &&
+    typeof supplier.createdAt === 'string' &&
+    !Number.isNaN(Date.parse(supplier.createdAt))
+  )
+}
+
+function isPurchaseItem(
+  value: unknown,
+): value is PurchaseItem {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+
+  const item = value as PurchaseItem
+
+  return (
+    Number.isSafeInteger(item.productId) &&
+    item.productId > 0 &&
+    typeof item.productName === 'string' &&
+    typeof item.productSku === 'string' &&
+    Number.isSafeInteger(item.quantity) &&
+    item.quantity > 0 &&
+    isNonNegativeInteger(item.unitCost) &&
+    isNonNegativeInteger(item.subtotal) &&
+    item.subtotal === item.quantity * item.unitCost
+  )
+}
+
+function isPurchasePayment(
+  value: unknown,
+): value is PurchasePayment {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+
+  const payment = value as PurchasePayment
+
+  return (
+    Number.isSafeInteger(payment.id) &&
+    payment.id > 0 &&
+    Number.isSafeInteger(payment.amount) &&
+    payment.amount > 0 &&
+    typeof payment.createdAt === 'string' &&
+    !Number.isNaN(Date.parse(payment.createdAt))
+  )
+}
+
+function isPurchase(
+  value: unknown,
+): value is Purchase {
+  if (typeof value !== 'object' || value === null) {
+    return false
+  }
+
+  const purchase = value as Purchase
+
+  if (
+    !Number.isSafeInteger(purchase.id) ||
+    purchase.id <= 0 ||
+    typeof purchase.purchaseNumber !== 'string' ||
+    !Number.isSafeInteger(purchase.supplierId) ||
+    purchase.supplierId <= 0 ||
+    typeof purchase.supplierName !== 'string' ||
+    typeof purchase.invoiceReference !== 'string' ||
+    !isNonNegativeInteger(purchase.total) ||
+    typeof purchase.createdAt !== 'string' ||
+    Number.isNaN(Date.parse(purchase.createdAt)) ||
+    !Array.isArray(purchase.items) ||
+    purchase.items.length === 0 ||
+    !purchase.items.every(isPurchaseItem) ||
+    !Array.isArray(purchase.payments) ||
+    !purchase.payments.every(isPurchasePayment)
+  ) {
+    return false
+  }
+
+  const items: PurchaseItem[] = purchase.items
+
+  const total = items.reduce(
+    (sum, item) => sum + item.subtotal,
+    0,
+  )
+
+  const uniqueProducts = new Set(
+    items.map((item) => item.productId),
+  )
+
+  const paid = getPurchasePaid(purchase)
+
+  return (
+    uniqueProducts.size === items.length &&
+    Number.isSafeInteger(total) &&
+    Number.isSafeInteger(paid) &&
+    total === purchase.total &&
+    paid <= total
+  )
+}
 
 function getNextId<T extends { id: number }>(
   records: T[],
@@ -225,31 +354,37 @@ function migrateProducts(
       createdAt: now,
     }))
 
-  return {
-  version: 3,
+return {
+  version: 4,
   products,
   movements,
   sales: [],
+  suppliers: [],
+  purchases: [],
 }
 }
 
 // Read stored products and stock movements.
 function loadData(): ProductSnapshot {
+  const emptySnapshot: ProductSnapshot = {
+    products: [],
+    movements: [],
+    sales: [],
+    suppliers: [],
+    purchases: [],
+    error: null,
+  }
+
   try {
     const stored = localStorage.getItem(STORAGE_KEY)
 
     if (stored === null) {
-      return {
-        products: [],
-        movements: [],
-        sales: [],
-        error: null,
-      }
+      return emptySnapshot
     }
 
     const parsed: unknown = JSON.parse(stored)
 
-    // Migrate the original product-only format.
+    // Migrate the original product-only storage.
     if (
       Array.isArray(parsed) &&
       parsed.every(isProduct)
@@ -262,9 +397,7 @@ function loadData(): ProductSnapshot {
       )
 
       return {
-        products: migrated.products,
-        movements: migrated.movements,
-        sales: migrated.sales,
+        ...migrated,
         error: null,
       }
     }
@@ -281,6 +414,16 @@ function loadData(): ProductSnapshot {
       products?: unknown
       movements?: unknown
       sales?: unknown
+      suppliers?: unknown
+      purchases?: unknown
+    }
+
+    if (
+      data.version !== 2 &&
+      data.version !== 3 &&
+      data.version !== 4
+    ) {
+      throw new Error('Unsupported storage version.')
     }
 
     if (
@@ -292,48 +435,73 @@ function loadData(): ProductSnapshot {
       throw new Error('Invalid inventory data.')
     }
 
-    // Migrate the existing inventory format.
-    if (data.version === 2) {
-      const migrated: StoredData = {
-        version: 3,
-        products: data.products,
-        movements: data.movements,
-        sales: [],
-      }
-
-      localStorage.setItem(
-        STORAGE_KEY,
-        JSON.stringify(migrated),
-      )
-
-      return {
-        products: migrated.products,
-        movements: migrated.movements,
-        sales: migrated.sales,
-        error: null,
-      }
-    }
-
-    // Validate the current storage format.
+    // Version 2 did not contain sales.
     if (
-      data.version !== 3 ||
-      !Array.isArray(data.sales) ||
-      !data.sales.every(isSale)
+      data.version !== 2 &&
+      (
+        !Array.isArray(data.sales) ||
+        !data.sales.every(isSale)
+      )
     ) {
       throw new Error('Invalid sales data.')
     }
 
-    return {
+    const sales: Sale[] =
+      data.version === 2
+        ? []
+        : data.sales as Sale[]
+
+    // Validate supplier and purchase records.
+    if (
+      data.version === 4 &&
+      (
+        !Array.isArray(data.suppliers) ||
+        !data.suppliers.every(isSupplier) ||
+        !Array.isArray(data.purchases) ||
+        !data.purchases.every(isPurchase)
+      )
+    ) {
+      throw new Error('Invalid purchase data.')
+    }
+
+    const suppliers: Supplier[] =
+      data.version === 4
+        ? data.suppliers as Supplier[]
+        : []
+
+    const purchases: Purchase[] =
+      data.version === 4
+        ? data.purchases as Purchase[]
+        : []
+
+    const upgraded: StoredData = {
+      version: 4,
       products: data.products,
       movements: data.movements,
-      sales: data.sales,
+      sales,
+      suppliers,
+      purchases,
+    }
+
+    // Save migrated records only when necessary.
+    if (data.version !== 4) {
+      localStorage.setItem(
+        STORAGE_KEY,
+        JSON.stringify(upgraded),
+      )
+    }
+
+    return {
+      products: upgraded.products,
+      movements: upgraded.movements,
+      sales: upgraded.sales,
+      suppliers: upgraded.suppliers,
+      purchases: upgraded.purchases,
       error: null,
     }
   } catch {
     return {
-      products: [],
-      movements: [],
-      sales: [],
+      ...emptySnapshot,
       error:
         'Shop data could not be read or upgraded. ' +
         'Existing data has not been overwritten.',
@@ -364,16 +532,20 @@ function persistData(
   products: Product[],
   movements: StockMovement[],
   sales: Sale[] = snapshot.sales,
+  suppliers: Supplier[] = snapshot.suppliers,
+  purchases: Purchase[] = snapshot.purchases,
 ) {
   if (snapshot.error) {
     throw new Error(snapshot.error)
   }
 
   const data: StoredData = {
-    version: 3,
+    version: 4,
     products,
     movements,
     sales,
+    suppliers,
+    purchases,
   }
 
   try {
@@ -392,6 +564,8 @@ function persistData(
     products,
     movements,
     sales,
+    suppliers,
+    purchases,
     error: null,
   }
 
@@ -476,6 +650,8 @@ export function createProduct(
 ): Product {
   const validated = validateProduct(input)
 
+  
+
   if (!isNonNegativeInteger(openingStock)) {
     throw new Error('Enter a valid opening stock.')
   }
@@ -533,6 +709,15 @@ export function updateProduct(
   }
 
   const validated = validateProduct(input, id)
+  if (
+  existing.stockQuantity > 0 &&
+  validated.buyingPrice !== existing.buyingPrice
+) {
+  throw new Error(
+    'Buying costs for existing stock are managed ' +
+    'through supplier purchases.',
+  )
+}
 
   const updated: Product = {
     ...existing,
@@ -892,4 +1077,368 @@ export function completeSale(
   )
 
   return sale
+}
+
+export function saveSupplier(
+  input: SupplierInput,
+  id?: number,
+): Supplier {
+  const name = input.name.trim()
+  const phone = input.phone.trim()
+
+  if (!name) {
+    throw new Error('Supplier name is required.')
+  }
+
+  if (name.length > 150 || phone.length > 30) {
+    throw new Error('Supplier details are too long.')
+  }
+
+  const duplicate = snapshot.suppliers.some(
+    (supplier) =>
+      supplier.id !== id &&
+      supplier.name.toLowerCase() === name.toLowerCase(),
+  )
+
+  if (duplicate) {
+    throw new Error(
+      'A supplier with this name already exists.',
+    )
+  }
+
+  const existing = snapshot.suppliers.find(
+    (supplier) => supplier.id === id,
+  )
+
+  if (id !== undefined && !existing) {
+    throw new Error('Supplier not found.')
+  }
+
+  const supplier: Supplier = {
+    id: existing?.id ?? getNextId(snapshot.suppliers),
+
+    name,
+    phone,
+
+    createdAt:
+      existing?.createdAt ?? new Date().toISOString(),
+  }
+
+  const suppliers = existing
+    ? snapshot.suppliers.map((item) =>
+        item.id === supplier.id ? supplier : item,
+      )
+    : [...snapshot.suppliers, supplier]
+
+  persistData(
+    snapshot.products,
+    snapshot.movements,
+    snapshot.sales,
+    suppliers,
+  )
+
+  return supplier
+}
+
+
+function calculateAverageCost(
+  product: Product,
+  quantity: number,
+  unitCost: number,
+): number {
+  const newStock = product.stockQuantity + quantity
+
+  if (
+    !Number.isSafeInteger(newStock) ||
+    newStock <= 0
+  ) {
+    throw new Error('Invalid resulting stock quantity.')
+  }
+
+  const existingValue =
+    BigInt(product.stockQuantity) *
+    BigInt(product.buyingPrice)
+
+  const purchasedValue =
+    BigInt(quantity) * BigInt(unitCost)
+
+  const combinedValue =
+    existingValue + purchasedValue
+
+  const divisor = BigInt(newStock)
+
+  // Round to the nearest cent using integer arithmetic.
+  return Number(
+    (
+      combinedValue +
+      divisor / BigInt(2)
+    ) / divisor,
+  )
+}
+
+export function receivePurchase(
+  input: PurchaseInput,
+): Purchase {
+  if (snapshot.error) {
+    throw new Error(snapshot.error)
+  }
+
+  const supplier = snapshot.suppliers.find(
+    (item) => item.id === input.supplierId,
+  )
+
+  if (!supplier) {
+    throw new Error('Select a valid supplier.')
+  }
+
+  if (input.items.length === 0) {
+    throw new Error('Add at least one product.')
+  }
+
+  const invoiceReference =
+    input.invoiceReference.trim().toUpperCase()
+
+  if (invoiceReference.length > 100) {
+    throw new Error('Invoice reference is too long.')
+  }
+
+  if (invoiceReference) {
+    const duplicate = snapshot.purchases.some(
+      (purchase) =>
+        purchase.supplierId === supplier.id &&
+        purchase.invoiceReference.toUpperCase() ===
+          invoiceReference,
+    )
+
+    if (duplicate) {
+      throw new Error(
+        'This supplier invoice has already been recorded.',
+      )
+    }
+  }
+
+  const seenProducts = new Set<number>()
+
+  const items: PurchaseItem[] = []
+
+  let total = 0
+
+  // Validate the entire purchase first.
+  for (const item of input.items) {
+    if (seenProducts.has(item.productId)) {
+      throw new Error('Duplicate product in purchase.')
+    }
+
+    seenProducts.add(item.productId)
+
+    const product = snapshot.products.find(
+      (p) => p.id === item.productId,
+    )
+
+    if (!product || !product.isActive) {
+      throw new Error(
+        'A selected product is unavailable or inactive.',
+      )
+    }
+
+    if (
+      !Number.isSafeInteger(item.quantity) ||
+      item.quantity <= 0
+    ) {
+      throw new Error(
+        `Enter a valid quantity for ${product.name}.`,
+      )
+    }
+
+    if (!isNonNegativeInteger(item.unitCost)) {
+      throw new Error(
+        `Enter a valid buying cost for ${product.name}.`,
+      )
+    }
+
+    if (
+      !Number.isSafeInteger(
+        product.stockQuantity + item.quantity,
+      )
+    ) {
+      throw new Error(
+        `Stock quantity is too large for ${product.name}.`,
+      )
+    }
+
+    const subtotal = item.quantity * item.unitCost
+
+    total += subtotal
+
+    if (
+      !Number.isSafeInteger(subtotal) ||
+      !Number.isSafeInteger(total)
+    ) {
+      throw new Error('Purchase amount is too large.')
+    }
+
+    items.push({
+      productId: product.id,
+      productName: product.name,
+      productSku: product.sku,
+
+      quantity: item.quantity,
+      unitCost: item.unitCost,
+      subtotal,
+    })
+  }
+
+  if (
+    !isNonNegativeInteger(input.amountPaid) ||
+    input.amountPaid > total
+  ) {
+    throw new Error(
+      'Amount paid must be between zero and the purchase total.',
+    )
+  }
+
+  const now = new Date().toISOString()
+
+  const purchaseId = getNextId(snapshot.purchases)
+
+  const purchaseNumber =
+    `PUR-${String(purchaseId).padStart(6, '0')}`
+
+  const payments: PurchasePayment[] =
+    input.amountPaid > 0
+      ? [{
+          id: 1,
+          amount: input.amountPaid,
+          createdAt: now,
+        }]
+      : []
+
+  const purchase: Purchase = {
+    id: purchaseId,
+    purchaseNumber,
+
+    supplierId: supplier.id,
+    supplierName: supplier.name,
+
+    invoiceReference,
+
+    items,
+    payments,
+    total,
+
+    createdAt: now,
+  }
+
+  const updatedProducts = [...snapshot.products]
+
+  const updatedMovements = [...snapshot.movements]
+
+  let movementId = getNextId(updatedMovements)
+
+  // Prepare stock and cost updates.
+  for (const item of items) {
+    const index = updatedProducts.findIndex(
+      (product) => product.id === item.productId,
+    )
+
+    const product = updatedProducts[index]
+
+    const previousStock = product.stockQuantity
+
+    const newStock = previousStock + item.quantity
+
+    const buyingPrice = calculateAverageCost(
+      product,
+      item.quantity,
+      item.unitCost,
+    )
+
+    updatedProducts[index] = {
+      ...product,
+      stockQuantity: newStock,
+      buyingPrice,
+      updatedAt: now,
+    }
+
+    updatedMovements.push({
+      id: movementId++,
+
+      productId: product.id,
+      productName: product.name,
+      productSku: product.sku,
+
+      type: 'purchase',
+      quantity: item.quantity,
+
+      previousStock,
+      newStock,
+
+      notes:
+        `${purchaseNumber} — ${supplier.name}`,
+
+      createdAt: now,
+    })
+  }
+
+  // Save the complete purchase in one operation.
+  persistData(
+    updatedProducts,
+    updatedMovements,
+    snapshot.sales,
+    snapshot.suppliers,
+    [...snapshot.purchases, purchase],
+  )
+
+  return purchase
+}
+
+export function recordPurchasePayment(
+  purchaseId: number,
+  amount: number,
+): Purchase {
+  const purchase = snapshot.purchases.find(
+    (item) => item.id === purchaseId,
+  )
+
+  if (!purchase) {
+    throw new Error('Purchase not found.')
+  }
+
+  if (
+    !Number.isSafeInteger(amount) ||
+    amount <= 0
+  ) {
+    throw new Error('Enter a valid payment amount.')
+  }
+
+  const balance = getPurchaseBalance(purchase)
+
+  if (amount > balance) {
+    throw new Error(
+      'Payment cannot exceed the outstanding balance.',
+    )
+  }
+
+  const payment: PurchasePayment = {
+    id: getNextId(purchase.payments),
+    amount,
+    createdAt: new Date().toISOString(),
+  }
+
+  const updated: Purchase = {
+    ...purchase,
+    payments: [...purchase.payments, payment],
+  }
+
+  persistData(
+    snapshot.products,
+    snapshot.movements,
+    snapshot.sales,
+    snapshot.suppliers,
+    snapshot.purchases.map((item) =>
+      item.id === purchaseId ? updated : item,
+    ),
+  )
+
+  return updated
 }

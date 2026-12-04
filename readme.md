@@ -19,7 +19,7 @@ PWA	                                    Installable mobile web application
 
 | Module | What we will build |
 |--------|--------|
-| **01** | Frontend project initialization |
+| **01** | Frontend project initialization | 
 | **02** | Global styling and reusable UI components |
 | **03** | Sidebar, navigation and responsive layout |
 | **04** | Dashboard |

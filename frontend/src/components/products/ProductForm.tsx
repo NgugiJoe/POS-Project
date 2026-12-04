@@ -276,19 +276,27 @@ export default function ProductForm({
             Buying Price (KSh) *
 
             <input
-              type="text"
-              inputMode="decimal"
-              name="buyingPrice"
-              required
-              defaultValue={
-                product
-                  ? (product.buyingPrice / 100)
-                      .toFixed(2)
-                  : ''
-              }
-              placeholder="0.00"
-              className={inputClass}
-            />
+  type="text"
+  inputMode="decimal"
+  name="buyingPrice"
+  required
+  readOnly={Boolean(
+    product && product.stockQuantity > 0
+  )}
+  defaultValue={
+    product
+      ? (product.buyingPrice / 100).toFixed(2)
+      : ''
+  }
+  placeholder="0.00"
+  className={`${inputClass} read-only:bg-slate-100`}
+/>
+
+{product && product.stockQuantity > 0 && (
+  <span className="mt-1 block text-xs text-slate-500">
+    Average buying cost is updated through purchases.
+  </span>
+)}
           </label>
 
           {/* Selling price */}

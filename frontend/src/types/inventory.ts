@@ -7,10 +7,11 @@ export type StockMovementType =
   | 'adjustment-in'
   | 'adjustment-out'
   | 'sale'
+  | 'purchase'
 
 export type StockAdjustmentType = Exclude<
   StockMovementType,
-  'opening' | 'sale'
+  'opening' | 'sale' | 'purchase'
 >
 
 export interface StockMovement {
@@ -49,6 +50,7 @@ export const movementLabels: Record<
   'adjustment-in': 'Stock Correction (Increase)',
   'adjustment-out': 'Stock Correction (Decrease)',
     sale: 'Customer Sale',
+    purchase: 'Supplier Purchase',
 }
 
 export const adjustmentTypes: StockAdjustmentType[] = [
@@ -66,6 +68,7 @@ export function isStockIncrease(
   return (
     type === 'opening' ||
     type === 'restock' ||
-    type === 'adjustment-in'
+    type === 'adjustment-in' ||
+    type === 'purchase'
   )
 }

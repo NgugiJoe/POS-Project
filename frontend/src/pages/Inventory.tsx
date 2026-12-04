@@ -585,6 +585,10 @@ export default function Inventory() {
                     Customer Sale
                    </option>
 
+                   <option value="purchase">
+                    Supplier Purchase
+                  </option>
+
                   {adjustmentTypes.map((item) => (
                     <option key={item} value={item}>
                       {movementLabels[item]}

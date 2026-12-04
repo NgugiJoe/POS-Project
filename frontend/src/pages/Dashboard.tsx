@@ -124,7 +124,7 @@ const recentSales = [...sales]
   .map((sale) => ({
     id: sale.receiptNumber,
 
-    itemCount: sale.items.reduce(
+    itemCount: sale.items.reduce<number>(
       (sum, item) => sum + item.quantity,
       0,
     ),
@@ -272,7 +272,7 @@ const today = new Intl.DateTimeFormat('en-KE', {
                      shadow-sm xl:col-span-2"
         >
           <h2 className="text-lg font-semibold">
-            Weekly Sales
+           Sales performance over the last seven days
           </h2>
 
           <p className="mt-1 text-sm text-slate-500">
@@ -460,8 +460,8 @@ const today = new Intl.DateTimeFormat('en-KE', {
                  text-sm text-slate-500"
     >
       {storageError
-        ? 'Sales information is unavailable.'
-        : 'No sales have been recorded yet.'}
+        ? storageError
+        : 'Development mode — sales and inventory are based on records stored in this browser.'}
     </td>
   </tr>
 )}
