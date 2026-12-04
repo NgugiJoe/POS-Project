@@ -6,6 +6,10 @@ import { paymentLabels } from '../../types/sale'
 
 import { formatCurrency } from '../../utils/currency'
 
+import useAccess from '../../hooks/useAccess'
+
+
+
 interface SaleReceiptProps {
   sale: Sale
 }
@@ -19,9 +23,13 @@ const dateFormatter = new Intl.DateTimeFormat(
   },
 )
 
+
+
 export default function SaleReceipt({
   sale,
 }: SaleReceiptProps) {
+  const { settings } = useAccess()
+
   return (
     <div
       className="mx-auto w-full max-w-md
@@ -34,9 +42,21 @@ export default function SaleReceipt({
           className="mx-auto text-brand-700"
         />
 
-        <h2 className="mt-2 text-xl font-bold">
-          RetailShop
-        </h2>
+        <h2 className="mt-2 wrap-break-word text-xl font-bold">
+  {settings.businessName}
+</h2>
+
+{settings.address && (
+  <p className="mt-1 whitespace-pre-line text-xs text-slate-500">
+    {settings.address}
+  </p>
+)}
+
+{settings.phone && (
+  <p className="mt-1 text-xs text-slate-500">
+    Tel: {settings.phone}
+  </p>
+)}
 
         <p className="text-sm text-slate-500">
           Sales Receipt
@@ -140,13 +160,11 @@ export default function SaleReceipt({
         )}
       </div>
 
-      <p
-        className="mt-5 border-t border-dashed
-                   border-slate-300 pt-4 text-center
-                   text-xs text-slate-500"
-      >
-        Thank you for shopping with us.
-      </p>
+      {settings.receiptFooter && (
+  <p className="mt-5 border-t border-dashed border-slate-300 pt-4 text-center whitespace-pre-line wrap-break-word text-xs text-slate-500">
+    {settings.receiptFooter}
+  </p>
+)}
     </div>
   )
 }

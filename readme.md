@@ -17,18 +17,18 @@
 |Docker	                         |       Consistent production environment|
 |PWA	                         |          Installable mobile web application|
 
-| Module | What we will build |
+| Module |  build |
 |--------|--------|
-| **01** | Frontend project initialization | 
-| **02** | Global styling and reusable UI components |
-| **03** | Sidebar, navigation and responsive layout |
-| **04** | Dashboard |
-| **05** | Product and category management |
-| **06** | Inventory and stock management |
-| **07** | Point of sale and checkout |
-| **08** | Purchases and suppliers |
-| **09** | Expenses and sales history |
-| **10** | Financial reports |
+| **01** | Frontend project initialization | ✅
+| **02** | Global styling and reusable UI components |✅
+| **03** | Sidebar, navigation and responsive layout |✅
+| **04** | Dashboard |✅
+| **05** | Product and category management |✅
+| **06** | Inventory and stock management |✅
+| **07** | Point of sale and checkout |✅
+| **08** | Purchases and suppliers |✅
+| **09** | Expenses and sales history |✅
+| **10** | Financial reports |✅
 | **11** | Login and employee interfaces |
 | **12** | Python 3.15 and Django backend setup |
 | **13** | PostgreSQL database design |

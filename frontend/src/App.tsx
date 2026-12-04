@@ -1,9 +1,21 @@
-import { lazy } from 'react'
+import { lazy, useEffect } from 'react'
 
-import { Routes, Route } from 'react-router'
+import {
+  Routes,
+  Route,
+  Navigate,
+} from 'react-router'
 
 import MainLayout from './layouts/MainLayout'
-import Placeholder from './pages/Placeholder'
+
+import Login from './pages/Login'
+
+import useAccess from './hooks/useAccess'
+
+import {
+  RequireSession,
+  RequireAccess,
+} from './components/auth/RouteGuard'
 
 // Lazy-loaded application pages
 const Dashboard = lazy(
@@ -38,81 +50,132 @@ const Reports = lazy(
   () => import('./pages/Reports'),
 )
 
+const Employees = lazy(
+  () => import('./pages/Employees'),
+)
+
+const Settings = lazy(
+  () => import('./pages/Settings'),
+)
 
 export default function App() {
+  const { settings } = useAccess()
+
+  useEffect(() => {
+    document.title = settings.businessName
+  }, [settings.businessName])
+
   return (
     <Routes>
-      <Route path="/" element={<MainLayout />}>
 
-        <Route index element={<Dashboard />} />
+      {/* Public login route */}
+      <Route
+        path="/login"
+        element={<Login />}
+      />
 
-        <Route
-          path="pos"
-          element={<POS />}
-        />
+      {/* Authenticated routes */}
+      <Route element={<RequireSession />}>
 
-        <Route
-          path="products"
-          element={<Products />}
-        />
+        <Route path="/" element={<MainLayout />}>
 
-        <Route
-          path="inventory"
-          element={<Inventory />}
-        />
+          <Route
+            index
+            element={
+              <RequireAccess path="/">
+                <Dashboard />
+              </RequireAccess>
+            }
+          />
 
-        <Route
-          path="sales"
-          element={<Sales />}
-        />
+          <Route
+            path="pos"
+            element={
+              <RequireAccess path="/pos">
+                <POS />
+              </RequireAccess>
+            }
+          />
 
-        <Route
-          path="purchases"
-          element={<Purchases />}
-        />
+          <Route
+            path="products"
+            element={
+              <RequireAccess path="/products">
+                <Products />
+              </RequireAccess>
+            }
+          />
 
-        <Route
-          path="expenses"
-          element={< Expenses/>
-            
-          }
-        />
+          <Route
+            path="inventory"
+            element={
+              <RequireAccess path="/inventory">
+                <Inventory />
+              </RequireAccess>
+            }
+          />
 
-       <Route
-  path="reports"
-  element={<Reports />}
-/>
+          <Route
+            path="purchases"
+            element={
+              <RequireAccess path="/purchases">
+                <Purchases />
+              </RequireAccess>
+            }
+          />
 
-        <Route
-          path="employees"
-          element={
-            <Placeholder
-              title="Employees"
-              description="Manage employee accounts and permissions."
-            />
-          }
-        />
+          <Route
+            path="sales"
+            element={
+              <RequireAccess path="/sales">
+                <Sales />
+              </RequireAccess>
+            }
+          />
 
-        <Route
-          path="settings"
-          element={
-            <Placeholder
-              title="Settings"
-              description="Configure your business preferences."
-            />
-          }
-        />
+          <Route
+            path="expenses"
+            element={
+              <RequireAccess path="/expenses">
+                <Expenses />
+              </RequireAccess>
+            }
+          />
 
-        <Route
-          path="*"
-          element={
-            <Placeholder
-              title="Page Not Found"
-              description="The requested page does not exist."
-            />
-          }
-        />
+          <Route
+            path="reports"
+            element={
+              <RequireAccess path="/reports">
+                <Reports />
+              </RequireAccess>
+            }
+          />
 
+          <Route
+            path="employees"
+            element={
+              <RequireAccess path="/employees">
+                <Employees />
+              </RequireAccess>
+            }
+          />
+
+          <Route
+            path="settings"
+            element={
+              <RequireAccess path="/settings">
+                <Settings />
+              </RequireAccess>
+            }
+          />
+
+          {/* Unknown routes */}
+          <Route
+            path="*"
+            element={<Navigate to="/" replace />}
+          />
+
+        </Route>
       </Route>
     </Routes>
   )

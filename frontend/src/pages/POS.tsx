@@ -33,6 +33,11 @@ import { formatCurrency } from '../utils/currency'
 
 import { parseMoney } from '../utils/money'
 
+import useAccess from '../hooks/useAccess'
+
+import { canAccess } from '../types/access'
+
+
 const inputClass =
   'w-full rounded-lg border border-slate-300 ' +
   'bg-white px-3 py-3 text-base outline-none ' +
@@ -45,6 +50,16 @@ export default function POS() {
     storageError,
     completeSale,
   } = useSales()
+
+const { employee } = useAccess()
+
+const canViewSales =
+  employee !== null &&
+  canAccess(employee.role, '/sales')
+
+const canManageProducts =
+  employee !== null &&
+  canAccess(employee.role, '/products')
 
   const [search, setSearch] = useState('')
 
@@ -362,15 +377,14 @@ export default function POS() {
           </p>
         </div>
 
-        <Link
-          to="/sales"
-          className="rounded-lg border
-                     border-slate-300 bg-white
-                     px-4 py-2.5 text-sm font-medium
-                     hover:bg-slate-50"
-        >
-          Sales History
-        </Link>
+        {canViewSales && (
+  <Link
+    to="/sales"
+    className="rounded-lg border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium hover:bg-slate-50"
+  >
+    Sales History
+  </Link>
+)}
       </div>
 
       {/* Error messages */}
@@ -473,14 +487,18 @@ export default function POS() {
                   No active products available
                 </p>
 
-                <Link
-                  to="/products"
-                  className="mt-3 inline-block
-                             text-sm font-medium
-                             text-brand-700"
-                >
-                  Manage Products
-                </Link>
+                {canManageProducts ? (
+  <Link
+    to="/products"
+    className="mt-3 inline-block text-sm font-medium text-brand-700"
+  >
+    Manage Products
+  </Link>
+) : (
+  <p className="mt-3 text-sm text-slate-500">
+    Contact your manager to register products.
+  </p>
+)}
               </div>
             )}
 

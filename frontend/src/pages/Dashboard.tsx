@@ -223,9 +223,7 @@ const today = new Intl.DateTimeFormat('en-KE', {
                    bg-amber-50 p-3 text-sm
                    text-amber-800"
       >
-        Development preview — inventory information is live
-        within this browser. Sales and profit figures are
-        still demonstration data.
+        Development preview 
       </div>
 
       {/* Statistics cards */}
