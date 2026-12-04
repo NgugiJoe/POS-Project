@@ -29,8 +29,8 @@
 | **08** | Purchases and suppliers |✅
 | **09** | Expenses and sales history |✅
 | **10** | Financial reports |✅
-| **11** | Login and employee interfaces |
-| **12** | Python 3.15 and Django backend setup |
+| **11** | Login and employee interfaces |✅
+| **12** | Python 3.15 and Django backend setup |✅
 | **13** | PostgreSQL database design |
 | **14** | Authentication and permissions |
 | **15** | Products and inventory APIs |

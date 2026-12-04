@@ -2,6 +2,7 @@ from django.test import Client, TestCase
 
 from .models import User
 
+from rest_framework.test import APIClient
 
 class AuthenticationTests(TestCase):
 
@@ -201,3 +202,406 @@ class AuthenticationTests(TestCase):
         )
 
         self.assertEqual(response.status_code, 401)
+
+
+class EmployeeManagementTests(TestCase):
+
+    password = "Zebra-Cloud!7062"
+    new_password = "Mountain-River!5913"
+
+    @classmethod
+    def setUpTestData(cls):
+        cls.owner = User.objects.create_superuser(
+            username="owner",
+            password=cls.password,
+        )
+
+        cls.manager = User.objects.create_user(
+            username="manager01",
+            password=cls.password,
+            role=User.Role.MANAGER,
+        )
+
+        cls.cashier = User.objects.create_user(
+            username="cashier01",
+            password=cls.password,
+            role=User.Role.CASHIER,
+        )
+
+    def setUp(self):
+        self.client = APIClient()
+
+    def employee_payload(self):
+        return {
+            "name": "New Employee",
+            "username": "employee02",
+            "role": "cashier",
+            "password": self.password,
+        }
+
+    def test_owner_can_view_employees(self):
+        self.client.force_login(self.owner)
+
+        response = self.client.get(
+            "/api/employees/",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(len(response.json()), 3)
+
+        response = self.client.get(
+            f"/api/employees/{self.cashier.pk}/",
+        )
+
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("password", response.json())
+        self.assertNotIn("is_superuser", response.json())
+
+    def test_non_owners_cannot_manage_employees(self):
+        for user in (None, self.manager, self.cashier):
+            with self.subTest(user=user):
+                self.client.logout()
+
+                if user is not None:
+                    self.client.force_login(user)
+
+                response = self.client.get(
+                    "/api/employees/",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    403,
+                )
+
+                response = self.client.post(
+                    "/api/employees/",
+                    self.employee_payload(),
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    403,
+                )
+
+                response = self.client.patch(
+                    f"/api/employees/{self.cashier.pk}/",
+                    {"role": "manager"},
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    403,
+                )
+
+                response = self.client.post(
+                    f"/api/employees/{self.cashier.pk}/reset-password/",
+                    {"newPassword": self.new_password},
+                    format="json",
+                )
+
+                self.assertEqual(
+                    response.status_code,
+                    403,
+                )
+
+    def test_owner_can_create_employee(self):
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            "/api/employees/",
+            self.employee_payload(),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 201)
+
+        employee = User.objects.get(
+            username="employee02",
+        )
+
+        self.assertTrue(
+            employee.check_password(self.password),
+        )
+
+        self.assertEqual(
+            employee.role,
+            User.Role.CASHIER,
+        )
+
+        self.assertFalse(employee.is_staff)
+        self.assertFalse(employee.is_superuser)
+        self.assertNotIn("password", response.json())
+
+    def test_duplicate_username_is_rejected(self):
+        self.client.force_login(self.owner)
+
+        payload = self.employee_payload()
+        payload["username"] = "CASHIER01"
+
+        response = self.client.post(
+            "/api/employees/",
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("username", response.json())
+
+    def test_weak_password_is_rejected(self):
+        self.client.force_login(self.owner)
+
+        payload = self.employee_payload()
+        payload["password"] = "1234567890"
+
+        response = self.client.post(
+            "/api/employees/",
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("password", response.json())
+
+        self.assertFalse(
+            User.objects.filter(
+                username="employee02",
+            ).exists(),
+        )
+
+    def test_owner_role_cannot_be_created(self):
+        self.client.force_login(self.owner)
+
+        payload = self.employee_payload()
+        payload["role"] = "owner"
+
+        response = self.client.post(
+            "/api/employees/",
+            payload,
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+    def test_owner_can_edit_and_deactivate_employee(self):
+        self.client.force_login(self.owner)
+
+        response = self.client.patch(
+            f"/api/employees/{self.cashier.pk}/",
+            {
+                "name": "Updated Employee",
+                "role": "manager",
+                "isActive": False,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.cashier.refresh_from_db()
+
+        self.assertEqual(
+            self.cashier.display_name,
+            "Updated Employee",
+        )
+
+        self.assertEqual(
+            self.cashier.role,
+            User.Role.MANAGER,
+        )
+
+        self.assertFalse(self.cashier.is_active)
+
+    def test_owner_account_is_protected(self):
+        self.client.force_login(self.owner)
+
+        response = self.client.patch(
+            f"/api/employees/{self.owner.pk}/",
+            {"isActive": False},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        response = self.client.post(
+            f"/api/employees/{self.owner.pk}/reset-password/",
+            {"newPassword": self.new_password},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        self.owner.refresh_from_db()
+        self.assertTrue(self.owner.is_active)
+
+    def test_password_reset_invalidates_old_session(self):
+        employee_client = APIClient()
+        employee_client.force_login(self.cashier)
+
+        self.client.force_login(self.owner)
+
+        response = self.client.post(
+            f"/api/employees/{self.cashier.pk}/reset-password/",
+            {"newPassword": self.new_password},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.cashier.refresh_from_db()
+
+        self.assertTrue(
+            self.cashier.check_password(
+                self.new_password,
+            ),
+        )
+
+        self.assertFalse(
+            self.cashier.check_password(
+                self.password,
+            ),
+        )
+
+        response = employee_client.get(
+            "/api/auth/me/",
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_employee_can_change_own_password(self):
+        self.client.force_login(self.cashier)
+
+        other_client = APIClient()
+        other_client.force_login(self.cashier)
+
+        response = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "currentPassword": self.password,
+                "newPassword": self.new_password,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        self.cashier.refresh_from_db()
+
+        self.assertTrue(
+            self.cashier.check_password(
+                self.new_password,
+            ),
+        )
+
+        response = self.client.get(
+            "/api/auth/me/",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        response = other_client.get(
+            "/api/auth/me/",
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_wrong_current_password_is_rejected(self):
+        self.client.force_login(self.cashier)
+
+        response = self.client.post(
+            "/api/auth/change-password/",
+            {
+                "currentPassword": "incorrect-password",
+                "newPassword": self.new_password,
+            },
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 400)
+
+        self.cashier.refresh_from_db()
+
+        self.assertTrue(
+            self.cashier.check_password(
+                self.password,
+            ),
+        )
+
+    def test_reactivation_does_not_restore_old_session(self):
+        employee_client = APIClient()
+        employee_client.force_login(self.cashier)
+
+        self.client.force_login(self.owner)
+
+        for active in (False, True):
+            response = self.client.patch(
+                f"/api/employees/{self.cashier.pk}/",
+                {"isActive": active},
+                format="json",
+            )
+
+            self.assertEqual(
+                response.status_code,
+                200,
+            )
+
+        response = employee_client.get(
+            "/api/auth/me/",
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+        self.cashier.refresh_from_db()
+        self.assertTrue(self.cashier.is_active)
+
+    def test_role_change_invalidates_old_session(self):
+        employee_client = APIClient()
+        employee_client.force_login(self.cashier)
+
+        self.client.force_login(self.owner)
+
+        response = self.client.patch(
+            f"/api/employees/{self.cashier.pk}/",
+            {"role": "manager"},
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 200)
+
+        response = employee_client.get(
+            "/api/auth/me/",
+        )
+
+        self.assertEqual(response.status_code, 401)
+
+    def test_employee_creation_requires_csrf(self):
+        client = APIClient(
+            enforce_csrf_checks=True,
+        )
+
+        client.force_login(self.owner)
+
+        response = client.post(
+            "/api/employees/",
+            self.employee_payload(),
+            format="json",
+        )
+
+        self.assertEqual(response.status_code, 403)
+
+        token_response = client.get(
+            "/api/auth/csrf/",
+        )
+
+        token = token_response.json()["csrfToken"]
+
+        response = client.post(
+            "/api/employees/",
+            self.employee_payload(),
+            format="json",
+            HTTP_X_CSRFTOKEN=token,
+        )
+
+        self.assertEqual(response.status_code, 201)

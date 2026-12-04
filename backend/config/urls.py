@@ -9,15 +9,21 @@ urlpatterns = [
         admin.site.urls,
     ),
 
-    # System health
+    # Health check and business settings
     path(
         "api/",
         include("apps.core.urls"),
     ),
 
-    # Employee authentication
+    # Authentication
     path(
         "api/auth/",
         include("apps.accounts.urls"),
+    ),
+
+    # Employee management
+    path(
+        "api/employees/",
+        include("apps.accounts.employee_urls"),
     ),
 ]

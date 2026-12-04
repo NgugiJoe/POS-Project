@@ -3,7 +3,7 @@ from django.contrib.auth.models import (
     UserManager,
 )
 from django.db import models
-
+from django.db.models.functions import Lower
 
 class EmployeeManager(UserManager):
 
@@ -42,6 +42,10 @@ class User(AbstractUser):
         default=Role.CASHIER,
         db_index=True,
     )
+    session_revision = models.PositiveBigIntegerField(
+    default=0,
+    editable=False,
+)
 
     objects = EmployeeManager()
 
@@ -49,10 +53,29 @@ class User(AbstractUser):
     def display_name(self) -> str:
         return self.get_full_name() or self.username
 
+    def get_session_auth_hash(self):
+        password_hash = super().get_session_auth_hash()
+
+        return f"{password_hash}:{self.session_revision}"
+
+
+    def get_session_auth_fallback_hash(self):
+        for password_hash in super().get_session_auth_fallback_hash():
+            yield f"{password_hash}:{self.session_revision}"
+    
     class Meta:
         verbose_name = "Employee"
         verbose_name_plural = "Employees"
         ordering = ["username"]
+
+        constraints = [
+            models.UniqueConstraint(
+                Lower("username"),
+                name="accounts_username_ci_unique",
+            ),
+        ]
+
+        
 
     def __str__(self) -> str:
         return f"{self.display_name} ({self.get_role_display()})"
