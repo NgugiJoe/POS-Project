@@ -67,6 +67,8 @@ INSTALLED_APPS = [
     # RetailShop applications
     "apps.accounts.apps.AccountsConfig",
     "apps.core.apps.CoreConfig",
+    "apps.products.apps.ProductsConfig",
+    "apps.inventory.apps.InventoryConfig",
 ]
 
 
