@@ -27,6 +27,12 @@ import { paymentLabels } from '../types/sale'
 
 import { formatCurrency } from '../utils/currency'
 
+import useExpenses from '../hooks/useExpenses'
+
+import {
+  getBusinessDate,
+} from '../utils/businessDate'
+
 const nairobiDayFormatter = new Intl.DateTimeFormat(
   'en-KE',
   {
@@ -66,6 +72,20 @@ function getDayKey(value: Date | string) {
 export default function Dashboard() {
   const currentDate = useCurrentDate()
 
+  const { expenses } = useExpenses()
+
+const businessToday = getBusinessDate(currentDate)
+
+const todayExpenses = expenses
+  .filter(
+    (expense) =>
+      expense.expenseDate === businessToday,
+  )
+  .reduce(
+    (sum, expense) => sum + expense.amount,
+    0,
+  )
+
   const { sales } = useSales()
 
 const todayKey = getDayKey(currentDate)
@@ -88,6 +108,9 @@ const dashboardSummary = {
 
   transactions: todaysSales.length,
 }
+const todayOperatingProfit =
+  dashboardSummary.grossProfit -
+  todayExpenses / 100
 
 // Calculate sales for the last seven days.
 const weeklySales = Array.from(
@@ -207,9 +230,9 @@ const today = new Intl.DateTimeFormat('en-KE', {
 
       {/* Statistics cards */}
       <section
-        className="grid grid-cols-1 gap-4
-                   sm:grid-cols-2 xl:grid-cols-4"
-      >
+  className="grid grid-cols-1 gap-4
+             sm:grid-cols-2 xl:grid-cols-3"
+>
         <StatCard
           title="Today's Sales"
           value={
@@ -256,7 +279,37 @@ const today = new Intl.DateTimeFormat('en-KE', {
   description="Products requiring attention"
   icon={Package}
   variant="orange"
+        />
+
+        <StatCard
+  title="Today's Expenses"
+  value={
+    storageError
+      ? '—'
+      : formatCurrency(todayExpenses / 100)
+  }
+  description="Recorded operating expenses"
+  icon={Wallet}
+  variant="orange"
 />
+
+<StatCard
+  title="Today's Operating Profit"
+  value={
+    storageError
+      ? '—'
+      : formatCurrency(todayOperatingProfit)
+  }
+  description="Estimated profit after expenses"
+  icon={TrendingUp}
+  variant={
+    todayOperatingProfit >= 0
+      ? 'green'
+      : 'orange'
+  }
+/>
+
+
       </section>
 
       {/* Sales chart and low stock */}

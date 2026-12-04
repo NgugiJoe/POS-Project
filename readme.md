@@ -1,21 +1,21 @@
 
 
-Technology	                            Purpose
-React	                                Frontend development
-TypeScript	                            Type-safe frontend programming
-Vite	                                Frontend development and build tool
-Tailwind CSS	                        Responsive interface styling
-Lucide React	                        Application icons
-React Router	                        Navigation between pages
-TanStack Query	                        API requests and server state
-Recharts	                            Sales and financial charts
-Python	                                Backend programming
-Django	                                Backend framework
-Django REST Framework	                REST API development
-PostgreSQL	                            Central business database
-Git	                                    Source code version control
-Docker	                                Consistent production environment
-PWA	                                    Installable mobile web application
+|Technology	                     |       Purpose|
+|--------------------------------|------------------------------------------|      
+|React	                         |      Frontend development|
+|TypeScript	                     |       Type-safe frontend programming|
+|Vite	                         |       Frontend development and build tool|
+|Lucide React	                 |       Application icons|
+|React Router	                 |       Navigation between pages|
+|TanStack Query	                 |       API requests and server state|
+|Recharts	                     |       Sales and financial charts|
+|Python	                         |       Backend programming|
+|Django	                         |       Backend framework|
+|Django REST Framework	         |       REST API development|
+|PostgreSQL	                     |       Central business database|
+|Git	                         |           Source code version control|
+|Docker	                         |       Consistent production environment|
+|PWA	                         |          Installable mobile web application|
 
 | Module | What we will build |
 |--------|--------|

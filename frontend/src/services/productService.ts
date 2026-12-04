@@ -34,15 +34,30 @@ import {
   isStockIncrease,
 } from '../types/inventory'
 
+import type {
+  Expense,
+  ExpenseInput,
+} from '../types/expense'
+
+import {
+  expenseCategories,
+} from '../types/expense'
+
+import {
+  getBusinessDate,
+  isBusinessDate,
+} from '../utils/businessDate'
+
 const STORAGE_KEY = 'retailshop.products.v1'
 
 interface StoredData {
-  version: 4
+  version: 5
   products: Product[]
   movements: StockMovement[]
   sales: Sale[]
   suppliers: Supplier[]
   purchases: Purchase[]
+  expenses: Expense[]
 }
 
 interface ProductSnapshot {
@@ -51,9 +66,9 @@ interface ProductSnapshot {
   sales: Sale[]
   suppliers: Supplier[]
   purchases: Purchase[]
+  expenses: Expense[]
   error: string | null
 }
-
 function isNonNegativeInteger(value: number) {
   return Number.isSafeInteger(value) && value >= 0
 }
@@ -316,6 +331,44 @@ function isPurchase(
   )
 }
 
+function isExpense(
+  value: unknown,
+): value is Expense {
+  if (
+    typeof value !== 'object' ||
+    value === null
+  ) {
+    return false
+  }
+
+  const expense = value as Expense
+
+  return (
+    Number.isSafeInteger(expense.id) &&
+    expense.id > 0 &&
+
+    expenseCategories.includes(
+      expense.category,
+    ) &&
+
+    typeof expense.description === 'string' &&
+    expense.description.trim().length > 0 &&
+    expense.description.length <= 300 &&
+
+    Number.isSafeInteger(expense.amount) &&
+    expense.amount > 0 &&
+
+    typeof expense.expenseDate === 'string' &&
+    isBusinessDate(expense.expenseDate) &&
+
+    typeof expense.createdAt === 'string' &&
+    !Number.isNaN(Date.parse(expense.createdAt)) &&
+
+    typeof expense.updatedAt === 'string' &&
+    !Number.isNaN(Date.parse(expense.updatedAt))
+  )
+}
+
 function getNextId<T extends { id: number }>(
   records: T[],
 ): number {
@@ -355,12 +408,13 @@ function migrateProducts(
     }))
 
 return {
-  version: 4,
+  version: 5,
   products,
   movements,
   sales: [],
   suppliers: [],
   purchases: [],
+  expenses: [],
 }
 }
 
@@ -372,6 +426,7 @@ function loadData(): ProductSnapshot {
     sales: [],
     suppliers: [],
     purchases: [],
+    expenses: [],
     error: null,
   }
 
@@ -384,7 +439,7 @@ function loadData(): ProductSnapshot {
 
     const parsed: unknown = JSON.parse(stored)
 
-    // Migrate the original product-only storage.
+    // Original product-only storage.
     if (
       Array.isArray(parsed) &&
       parsed.every(isProduct)
@@ -416,12 +471,14 @@ function loadData(): ProductSnapshot {
       sales?: unknown
       suppliers?: unknown
       purchases?: unknown
+      expenses?: unknown
     }
 
     if (
       data.version !== 2 &&
       data.version !== 3 &&
-      data.version !== 4
+      data.version !== 4 &&
+      data.version !== 5
     ) {
       throw new Error('Unsupported storage version.')
     }
@@ -435,9 +492,9 @@ function loadData(): ProductSnapshot {
       throw new Error('Invalid inventory data.')
     }
 
-    // Version 2 did not contain sales.
+    // Sales were introduced in version 3.
     if (
-      data.version !== 2 &&
+      data.version >= 3 &&
       (
         !Array.isArray(data.sales) ||
         !data.sales.every(isSale)
@@ -447,13 +504,13 @@ function loadData(): ProductSnapshot {
     }
 
     const sales: Sale[] =
-      data.version === 2
-        ? []
-        : data.sales as Sale[]
+      data.version >= 3
+        ? data.sales as Sale[]
+        : []
 
-    // Validate supplier and purchase records.
+    // Purchases were introduced in version 4.
     if (
-      data.version === 4 &&
+      data.version >= 4 &&
       (
         !Array.isArray(data.suppliers) ||
         !data.suppliers.every(isSupplier) ||
@@ -465,26 +522,42 @@ function loadData(): ProductSnapshot {
     }
 
     const suppliers: Supplier[] =
-      data.version === 4
+      data.version >= 4
         ? data.suppliers as Supplier[]
         : []
 
     const purchases: Purchase[] =
-      data.version === 4
+      data.version >= 4
         ? data.purchases as Purchase[]
         : []
 
+    // Expenses were introduced in version 5.
+    if (
+      data.version === 5 &&
+      (
+        !Array.isArray(data.expenses) ||
+        !data.expenses.every(isExpense)
+      )
+    ) {
+      throw new Error('Invalid expense data.')
+    }
+
+    const expenses: Expense[] =
+      data.version === 5
+        ? data.expenses as Expense[]
+        : []
+
     const upgraded: StoredData = {
-      version: 4,
+      version: 5,
       products: data.products,
       movements: data.movements,
       sales,
       suppliers,
       purchases,
+      expenses,
     }
 
-    // Save migrated records only when necessary.
-    if (data.version !== 4) {
+    if (data.version !== 5) {
       localStorage.setItem(
         STORAGE_KEY,
         JSON.stringify(upgraded),
@@ -497,6 +570,7 @@ function loadData(): ProductSnapshot {
       sales: upgraded.sales,
       suppliers: upgraded.suppliers,
       purchases: upgraded.purchases,
+      expenses: upgraded.expenses,
       error: null,
     }
   } catch {
@@ -534,18 +608,20 @@ function persistData(
   sales: Sale[] = snapshot.sales,
   suppliers: Supplier[] = snapshot.suppliers,
   purchases: Purchase[] = snapshot.purchases,
+  expenses: Expense[] = snapshot.expenses,
 ) {
   if (snapshot.error) {
     throw new Error(snapshot.error)
   }
 
   const data: StoredData = {
-    version: 4,
+    version: 5,
     products,
     movements,
     sales,
     suppliers,
     purchases,
+    expenses,
   }
 
   try {
@@ -566,6 +642,7 @@ function persistData(
     sales,
     suppliers,
     purchases,
+    expenses,
     error: null,
   }
 
@@ -1441,4 +1518,88 @@ export function recordPurchasePayment(
   )
 
   return updated
+}
+
+export function saveExpense(
+  input: ExpenseInput,
+  id?: number,
+): Expense {
+  if (snapshot.error) {
+    throw new Error(snapshot.error)
+  }
+
+  const description = input.description.trim()
+
+  if (
+    !expenseCategories.includes(input.category)
+  ) {
+    throw new Error('Select a valid expense category.')
+  }
+
+  if (!description || description.length > 300) {
+    throw new Error(
+      'Enter a description of up to 300 characters.',
+    )
+  }
+
+  if (
+    !Number.isSafeInteger(input.amount) ||
+    input.amount <= 0
+  ) {
+    throw new Error('Enter a valid expense amount.')
+  }
+
+  const today = getBusinessDate(new Date())
+
+  if (
+    !isBusinessDate(input.expenseDate) ||
+    input.expenseDate > today
+  ) {
+    throw new Error(
+      'Enter a valid expense date that is not in the future.',
+    )
+  }
+
+  const existing = snapshot.expenses.find(
+    (expense) => expense.id === id,
+  )
+
+  if (id !== undefined && !existing) {
+    throw new Error('Expense not found.')
+  }
+
+  const now = new Date().toISOString()
+
+  const expense: Expense = {
+    id:
+      existing?.id ??
+      getNextId(snapshot.expenses),
+
+    category: input.category,
+    description,
+    amount: input.amount,
+    expenseDate: input.expenseDate,
+
+    createdAt: existing?.createdAt ?? now,
+    updatedAt: now,
+  }
+
+  const expenses = existing
+    ? snapshot.expenses.map((item) =>
+        item.id === expense.id
+          ? expense
+          : item,
+      )
+    : [...snapshot.expenses, expense]
+
+  persistData(
+    snapshot.products,
+    snapshot.movements,
+    snapshot.sales,
+    snapshot.suppliers,
+    snapshot.purchases,
+    expenses,
+  )
+
+  return expense
 }

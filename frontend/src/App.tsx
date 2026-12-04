@@ -30,6 +30,15 @@ const Purchases = lazy(
   () => import('./pages/Purchases'),
 )
 
+const Expenses = lazy(
+  () => import('./pages/Expenses'),
+)
+
+const Reports = lazy(
+  () => import('./pages/Reports'),
+)
+
+
 export default function App() {
   return (
     <Routes>
@@ -64,23 +73,15 @@ export default function App() {
 
         <Route
           path="expenses"
-          element={
-            <Placeholder
-              title="Expenses"
-              description="Record business operating expenses."
-            />
+          element={< Expenses/>
+            
           }
         />
 
-        <Route
-          path="reports"
-          element={
-            <Placeholder
-              title="Reports"
-              description="Analyze business performance and profitability."
-            />
-          }
-        />
+       <Route
+  path="reports"
+  element={<Reports />}
+/>
 
         <Route
           path="employees"
