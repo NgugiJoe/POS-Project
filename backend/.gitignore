@@ -1,0 +1,32 @@
+# Virtual environment
+.venv/
+venv/
+
+# Python generated files
+__pycache__/
+*.py[cod]
+
+# Environment variables and secrets
+.env
+.env.*
+!.env.example
+
+# Test and lint caches
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Local databases and backups
+*.sqlite3
+*.dump
+backups/
+
+# Generated application files
+staticfiles/
+media/
+logs/
+*.log
+
+# Development tools
+.mypy_cache/
