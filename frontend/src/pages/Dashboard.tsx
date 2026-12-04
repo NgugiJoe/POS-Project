@@ -8,7 +8,7 @@ import {
 } from 'lucide-react'
 
 import { Link } from 'react-router'
-
+import useInventory from '../hooks/useInventory'
 import {
   BarChart,
   Bar,
@@ -21,17 +21,138 @@ import {
 
 import StatCard from '../components/StatCard'
 import useCurrentDate from '../hooks/useCurrentDate'
-import {
-  dashboardSummary,
-  weeklySales,
-  recentSales,
-  lowStockProducts,
-} from '../data/dashboard'
+import useSales from '../hooks/useSales'
+
+import { paymentLabels } from '../types/sale'
 
 import { formatCurrency } from '../utils/currency'
 
+const nairobiDayFormatter = new Intl.DateTimeFormat(
+  'en-KE',
+  {
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    timeZone: 'Africa/Nairobi',
+  },
+)
+
+const weekdayFormatter = new Intl.DateTimeFormat(
+  'en-KE',
+  {
+    weekday: 'short',
+    timeZone: 'Africa/Nairobi',
+  },
+)
+
+const saleTimeFormatter = new Intl.DateTimeFormat(
+  'en-KE',
+  {
+    dateStyle: 'short',
+    timeStyle: 'short',
+    timeZone: 'Africa/Nairobi',
+  },
+)
+
+function getDayKey(value: Date | string) {
+  return nairobiDayFormatter.format(
+    typeof value === 'string'
+      ? new Date(value)
+      : value,
+  )
+}
+
+
 export default function Dashboard() {
   const currentDate = useCurrentDate()
+
+  const { sales } = useSales()
+
+const todayKey = getDayKey(currentDate)
+
+const todaysSales = sales.filter(
+  (sale) => getDayKey(sale.createdAt) === todayKey,
+)
+
+const dashboardSummary = {
+  todaySales: todaysSales.reduce(
+    (sum, sale) => sum + sale.total,
+    0,
+  ) / 100,
+
+  grossProfit: todaysSales.reduce(
+    (sum, sale) =>
+      sum + sale.total - sale.costTotal,
+    0,
+  ) / 100,
+
+  transactions: todaysSales.length,
+}
+
+// Calculate sales for the last seven days.
+const weeklySales = Array.from(
+  { length: 7 },
+  (_, index) => {
+    const date = new Date(
+      currentDate.getTime() -
+      (6 - index) * 86_400_000,
+    )
+
+    const dateKey = getDayKey(date)
+
+    const dailyTotal = sales
+      .filter(
+        (sale) =>
+          getDayKey(sale.createdAt) === dateKey,
+      )
+      .reduce(
+        (sum, sale) => sum + sale.total,
+        0,
+      )
+
+    return {
+      day: weekdayFormatter.format(date),
+      sales: dailyTotal / 100,
+    }
+  },
+)
+
+// Latest five completed transactions.
+const recentSales = [...sales]
+  .sort((a, b) => b.id - a.id)
+  .slice(0, 5)
+  .map((sale) => ({
+    id: sale.receiptNumber,
+
+    itemCount: sale.items.reduce(
+      (sum, item) => sum + item.quantity,
+      0,
+    ),
+
+    paymentMethod:
+      paymentLabels[sale.paymentMethod],
+
+    total: sale.total / 100,
+
+    time: saleTimeFormatter.format(
+      new Date(sale.createdAt),
+    ),
+  }))
+
+const {
+  products,
+  lowStockProducts: inventoryLowStock,
+  storageError,
+} = useInventory()
+
+const lowStockProducts = inventoryLowStock
+  .slice(0, 5)
+  .map((product) => ({
+    id: product.id,
+    name: product.name,
+    quantity: product.stockQuantity,
+    reorderLevel: product.reorderLevel,
+  }))
 
 const today = new Intl.DateTimeFormat('en-KE', {
   dateStyle: 'full',
@@ -79,7 +200,9 @@ const today = new Intl.DateTimeFormat('en-KE', {
                    bg-amber-50 p-3 text-sm
                    text-amber-800"
       >
-        Development preview — displaying sample data.
+        Development preview — inventory information is live
+        within this browser. Sales and profit figures are
+        still demonstration data.
       </div>
 
       {/* Statistics cards */}
@@ -89,19 +212,23 @@ const today = new Intl.DateTimeFormat('en-KE', {
       >
         <StatCard
           title="Today's Sales"
-          value={formatCurrency(
-            dashboardSummary.todaySales
-          )}
+          value={
+  storageError
+    ? '—'
+    : formatCurrency(dashboardSummary.todaySales)
+}
           description="Total recorded sales"
           icon={Wallet}
           variant="green"
         />
 
         <StatCard
-          title="Gross Profit"
-          value={formatCurrency(
-            dashboardSummary.grossProfit
-          )}
+          title="Today's Gross Profit"
+          value={
+  storageError
+    ? '—'
+    : formatCurrency(dashboardSummary.grossProfit)
+}
           description="Before operating expenses"
           icon={TrendingUp}
           variant="blue"
@@ -109,23 +236,27 @@ const today = new Intl.DateTimeFormat('en-KE', {
 
         <StatCard
           title="Transactions"
-          value={String(
-            dashboardSummary.transactions
-          )}
+         value={
+  storageError
+    ? '—'
+    : String(dashboardSummary.transactions)
+}
           description="Completed sales today"
           icon={ShoppingCart}
           variant="purple"
         />
 
         <StatCard
-          title="Low Stock"
-          value={String(
-            dashboardSummary.lowStockCount
-          )}
-          description="Products requiring attention"
-          icon={Package}
-          variant="orange"
-        />
+  title="Low Stock"
+  value={
+    storageError
+      ? '—'
+      : String(inventoryLowStock.length)
+  }
+  description="Products requiring attention"
+  icon={Package}
+  variant="orange"
+/>
       </section>
 
       {/* Sales chart and low stock */}
@@ -213,8 +344,20 @@ const today = new Intl.DateTimeFormat('en-KE', {
           </p>
 
           <div className="mt-5 divide-y divide-slate-100">
-            {lowStockProducts.map((product) => (
-              <div
+  {storageError && (
+    <p className="py-4 text-sm text-red-600">
+      Inventory information is unavailable.
+    </p>
+  )}
+  {!storageError && lowStockProducts.length === 0 && (
+    <p className="py-4 text-sm text-slate-500">
+      {products.length === 0
+        ? 'No products have been registered yet.'
+        : 'No active products require restocking.'}
+    </p>
+  )}
+  {lowStockProducts.map((product) => (
+    <div
                 key={product.id}
                 className="flex items-center
                            justify-between gap-3 py-4"
@@ -299,7 +442,7 @@ const today = new Intl.DateTimeFormat('en-KE', {
             >
               <tr>
                 <th className="px-5 py-3">Sale ID</th>
-                <th className="px-5 py-3">Cashier</th>
+                <th className="px-5 py-3">Items</th>
                 <th className="px-5 py-3">Payment</th>
                 <th className="px-5 py-3">Time</th>
                 <th className="px-5 py-3 text-right">
@@ -309,6 +452,19 @@ const today = new Intl.DateTimeFormat('en-KE', {
             </thead>
 
             <tbody className="divide-y divide-slate-100">
+                {recentSales.length === 0 && (
+  <tr>
+    <td
+      colSpan={5}
+      className="px-5 py-8 text-center
+                 text-sm text-slate-500"
+    >
+      {storageError
+        ? 'Sales information is unavailable.'
+        : 'No sales have been recorded yet.'}
+    </td>
+  </tr>
+)}
               {recentSales.map((sale) => (
                 <tr
                   key={sale.id}
@@ -319,7 +475,7 @@ const today = new Intl.DateTimeFormat('en-KE', {
                   </td>
 
                   <td className="px-5 py-4">
-                    {sale.cashier}
+                    {sale.itemCount}
                   </td>
 
                   <td className="px-5 py-4">

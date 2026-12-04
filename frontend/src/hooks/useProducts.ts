@@ -6,6 +6,7 @@ import {
   createProduct,
   updateProduct,
   toggleProductStatus,
+  adjustStock,
 } from '../services/productService'
 
 export default function useProducts() {
@@ -16,10 +17,12 @@ export default function useProducts() {
 
   return {
     products: snapshot.products,
+    movements: snapshot.movements,
     storageError: snapshot.error,
 
     createProduct,
     updateProduct,
     toggleProductStatus,
+    adjustStock,
   }
 }

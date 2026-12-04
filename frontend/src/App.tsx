@@ -1,10 +1,11 @@
-import { Routes, Route } from 'react-router'
 import { lazy } from 'react'
-import MainLayout from './layouts/MainLayout'
 
+import { Routes, Route } from 'react-router'
+
+import MainLayout from './layouts/MainLayout'
 import Placeholder from './pages/Placeholder'
 
-
+// Lazy-loaded application pages
 const Dashboard = lazy(
   () => import('./pages/Dashboard'),
 )
@@ -12,6 +13,19 @@ const Dashboard = lazy(
 const Products = lazy(
   () => import('./pages/Products'),
 )
+
+const Inventory = lazy(
+  () => import('./pages/Inventory'),
+)
+
+const POS = lazy(
+  () => import('./pages/POS'),
+)
+
+const Sales = lazy(
+  () => import('./pages/Sales'),
+)
+
 export default function App() {
   return (
     <Routes>
@@ -21,27 +35,22 @@ export default function App() {
 
         <Route
           path="pos"
-          element={
-            <Placeholder
-              title="Point of Sale"
-              description="Record customer sales and payments."
-            />
-          }
+          element={<POS />}
         />
 
         <Route
-  path="products"
-  element={<Products />}
-/>
+          path="products"
+          element={<Products />}
+        />
 
         <Route
           path="inventory"
-          element={
-            <Placeholder
-              title="Inventory"
-              description="Track stock quantities and movements."
-            />
-          }
+          element={<Inventory />}
+        />
+
+        <Route
+          path="sales"
+          element={<Sales />}
         />
 
         <Route
@@ -50,16 +59,6 @@ export default function App() {
             <Placeholder
               title="Purchases"
               description="Manage suppliers and stock purchases."
-            />
-          }
-        />
-
-        <Route
-          path="sales"
-          element={
-            <Placeholder
-              title="Sales History"
-              description="View completed sales and transactions."
             />
           }
         />
