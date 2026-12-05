@@ -31,9 +31,9 @@
 | **10** | Financial reports |✅
 | **11** | Login and employee interfaces |✅
 | **12** | Python 3.15 and Django backend setup |✅
-| **13** | PostgreSQL database design |
-| **14** | Authentication and permissions |
-| **15** | Products and inventory APIs |
+| **13** | PostgreSQL database design |✅
+| **14** | Authentication and permissions |✅
+| **15** | Products and inventory APIs |✅
 | **16** | Sales and transaction APIs |
 | **17** | Financial reporting APIs |
 | **18** | Connecting frontend to backend |
