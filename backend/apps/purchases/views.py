@@ -191,10 +191,7 @@ class PurchaseListView(APIView):
 
             queryset = queryset.filter(query)
 
-        queryset = queryset.prefetch_related(
-            "items",
-            "payments",
-        )
+        queryset = queryset.prefetch_related("items","payments",).order_by("-created_at","-id",)
 
         paginator = PageNumberPagination()
 

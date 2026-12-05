@@ -3,10 +3,7 @@ from django.urls import include, path
 
 
 urlpatterns = [
-    path(
-        "admin/",
-        admin.site.urls,
-    ),
+    path("admin/", admin.site.urls),
 
     path(
         "api/",
@@ -32,6 +29,7 @@ urlpatterns = [
         "api/inventory/",
         include("apps.inventory.urls"),
     ),
+
     path(
         "api/sales/",
         include("apps.sales.urls"),
@@ -40,5 +38,15 @@ urlpatterns = [
     path(
         "api/",
         include("apps.purchases.urls"),
+    ),
+
+    path(
+        "api/expenses/",
+        include("apps.expenses.urls"),
+    ),
+
+    path(
+        "api/reports/",
+        include("apps.reports.urls"),
     ),
 ]
