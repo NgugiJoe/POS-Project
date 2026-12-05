@@ -34,8 +34,8 @@
 | **13** | PostgreSQL database design |✅
 | **14** | Authentication and permissions |✅
 | **15** | Products and inventory APIs |✅
-| **16** | Sales and transaction APIs |
-| **17** | Financial reporting APIs |
+| **16** | Sales and transaction APIs |✅
+| **17** | Financial reporting APIs |✅
 | **18** | Connecting frontend to backend |
 | **19** | Security, testing and backups |
 | **20** | Mobile PWA and live deployment |

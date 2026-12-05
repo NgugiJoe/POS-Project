@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>RetailShop — API integration check</title>
+  <style>
+    :root { font: 16px system-ui, sans-serif; color: #17241f; background: #f4f7f5; }
+    main { max-width: 720px; margin: 2rem auto; padding: 1.5rem; background: white; border: 1px solid #dce6df; border-radius: 12px; }
+    h1 { font-size: 1.5rem; margin-top: 0; } p { line-height: 1.5; }
+    label { display: block; font-weight: 600; margin-top: .8rem; }
+    input { display: block; width: 100%; box-sizing: border-box; padding: .7rem; margin-top: .3rem; font: inherit; border: 1px solid #80948a; border-radius: 6px; }
+    button { padding: .65rem .95rem; margin: .5rem .4rem .5rem 0; font: inherit; border: 1px solid #047857; background: white; color: #065f46; border-radius: 6px; cursor: pointer; }
+    button[type=submit] { background: #047857; color: white; } button:disabled { opacity: .5; cursor: not-allowed; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f2f5f3; padding: 1rem; border-radius: 6px; }
+    @media(max-width: 760px) { main { margin: .5rem; padding: 1rem; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>RetailShop API integration check</h1>
+    <p>Development only. Test the real Django session through Vite. This page does not create sales, expenses, purchases or stock adjustments. It does not read or change existing localStorage. Settings may initialize their default record on first access.</p>
+    <button id="health" disabled>Check backend health</button>
+    <button id="session" disabled>Check current session</button>
+    <form id="login" method="post">
+      <label for="username">Django username</label>
+      <input id="username" autocomplete="username" required />
+      <label for="password">Django password</label>
+      <input id="password" type="password" autocomplete="current-password" required />
+      <button id="signin" type="submit" disabled>Sign in</button>
+    </form>
+    <button id="permissions" disabled>Verify role and read access</button>
+    <button id="logout" disabled>Sign out</button>
+    <h2>Results</h2>
+    <pre id="output" role="status" aria-live="polite">Loading API client…</pre>
+  </main>
+  <script type="module">
+    import { retailApi as api } from '/src/api/retail.ts'
+    import { ApiError } from '/src/api/client.ts'
+    const $ = id => document.getElementById(id)
+    const buttons = [...document.querySelectorAll('button')]
+    const output = $('output')
+    function append(message) { output.textContent += `${message}\n` }
+    function describe(error) {
+      return error instanceof ApiError ? `${error.status ? `HTTP ${error.status}` : error.kind}: ${error.message}` : 'Unexpected client error.'
+    }
+    async function run(action) {
+      buttons.forEach(button => { button.disabled = true })
+      output.textContent = ''
+      try { await action() } catch (error) { append(`FAIL — ${describe(error)}`) }
+      finally { buttons.forEach(button => { button.disabled = false }) }
+    }
+    async function probe(label, fn, expected) {
+      try {
+        const result = await fn()
+        const passed = result.status === expected
+        append(`${passed ? 'PASS' : 'FAIL'} — ${label}: HTTP ${result.status}, expected ${expected}`)
+        return passed ? result.data : undefined
+      } catch (error) {
+        const passed = error instanceof ApiError && error.status === expected
+        append(`${passed ? 'PASS' : 'FAIL'} — ${label}: ${describe(error)}, expected ${expected}`)
+      }
+    }
+    $('health').addEventListener('click', () => run(async () => {
+      const data = await probe('Health', api.health, 200)
+      if (data) append(data.database === 'connected' && data.status === 'ok' ? 'PASS — PostgreSQL connected' : 'FAIL — Database health not OK')
+    }))
+    $('session').addEventListener('click', () => run(async () => {
+      try {
+        const { data } = await api.auth.me()
+        append(`PASS — Active Django session: ${data.employee.username} (${data.employee.role})`)
+      } catch (error) {
+        if (error instanceof ApiError && error.status === 401) append('PASS — HTTP 401: no active Django session')
+        else throw error
+      }
+    }))
+    $('login').addEventListener('submit', event => {
+      event.preventDefault()
+      run(async () => {
+        const username = $('username').value.trim()
+        const password = $('password').value
+        $('password').value = ''
+        const { status, data } = await api.auth.login(username, password)
+        append(`PASS — Login HTTP ${status}: ${data.employee.username} (${data.employee.role})`)
+        const current = await api.auth.me()
+        append(current.data.employee.id === data.employee.id ? 'PASS — Session cookie authenticates /me/' : 'FAIL — Session employee mismatch')
+      })
+    })
+    $('permissions').addEventListener('click', () => run(async () => {
+      const { data: { employee } } = await api.auth.me()
+      const role = employee.role
+      if (!['owner', 'manager', 'cashier'].includes(role)) throw new Error('Unknown role')
+      append(`Testing as ${employee.username} (${role})`)
+      const owner = role === 'owner'
+      const management = role !== 'cashier'
+      const catalog = await probe('Products', api.products.list, 200)
+      if (Array.isArray(catalog)) {
+        if (catalog.length === 0) append('SKIP — Product field checks: catalogue empty')
+        else if (!management) append(catalog.every(p => p.isActive === true && !Object.hasOwn(p, 'buyingPrice')) ? 'PASS — Cashier catalogue contains only active products and no buying costs' : 'FAIL — Cashier catalogue has restricted fields or inactive products')
+        else append(catalog.every(p => Object.hasOwn(p, 'buyingPrice')) ? 'PASS — Management catalogue contains buying costs' : 'FAIL — Management catalogue missing buying costs')
+      }
+      await probe('Business settings', api.settings.get, 200)
+      await probe('Employees', api.employees.list, owner ? 200 : 403)
+      await probe('Categories', api.categories.list, management ? 200 : 403)
+      await probe('Inventory summary', api.inventory.summary, management ? 200 : 403)
+      await probe('Stock movements', api.inventory.movements, management ? 200 : 403)
+      await probe('Sales history', api.sales.list, management ? 200 : 403)
+      await probe('Suppliers', api.suppliers.list, management ? 200 : 403)
+      await probe('Purchases', api.purchases.list, management ? 200 : 403)
+      await probe('Purchase summary', api.purchases.summary, management ? 200 : 403)
+      await probe('Expenses', api.expenses.list, management ? 200 : 403)
+      await probe('Financial report', api.reports.financial, owner ? 200 : 403)
+      await probe('Dashboard', api.reports.dashboard, owner ? 200 : 403)
+    }))
+    $('logout').addEventListener('click', () => run(async () => {
+      await probe('Logout', api.auth.logout, 200)
+      await probe('Session after logout', api.auth.me, 401)
+    }))
+    buttons.forEach(button => { button.disabled = false })
+    output.textContent = 'Ready. Start with Check backend health.'
+  </script>
+</body>
+</html>
