@@ -8,7 +8,8 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "test:api": "tsc -p tsconfig.api-tests.json && node --test tests/api.test.mjs"
+    "test:api": "tsc -p tsconfig.api-tests.json && node --test tests/api.test.mjs",
+    "test:integration": "tsc -p tsconfig.integration-tests.json && node --test tests/integration.test.mjs"
   },
   "dependencies": {
     "lucide-react": "^1.87.0",

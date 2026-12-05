@@ -9,6 +9,7 @@ import {
 } from 'lucide-react'
 
 import useAccess from '../hooks/useAccess'
+import { write } from '../services/writeService'
 
 const inputClass =
   'mt-1 w-full rounded-lg border border-slate-300 ' +
@@ -26,7 +27,7 @@ export default function Settings() {
   const [error, setError] = useState('')
   const [notification, setNotification] = useState('')
 
-  function handleSave(
+  async function handleSave(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
@@ -36,12 +37,12 @@ export default function Settings() {
     const data = new FormData(event.currentTarget)
 
     try {
-      saveBusinessSettings({
+      await write('Update settings', () => saveBusinessSettings({
         businessName: String(data.get('businessName') ?? ''),
         phone: String(data.get('phone') ?? ''),
         address: String(data.get('address') ?? ''),
         receiptFooter: String(data.get('receiptFooter') ?? ''),
-      })
+      }))
 
       setNotification('Business settings saved successfully.')
     } catch (err) {

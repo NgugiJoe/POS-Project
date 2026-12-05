@@ -1,72 +1,12 @@
-import { useSyncExternalStore } from 'react'
-
-import {
-  getProductSnapshot,
-  subscribeToProducts,
-  saveSupplier,
-  receivePurchase,
-  recordPurchasePayment,
-} from '../services/productService'
-
-import type { Product } from '../types/product'
-
-import type {
-  Supplier,
-  Purchase,
-} from '../types/purchase'
-
-import {
-  getPurchasePaid,
-} from '../types/purchase'
-
-interface UsePurchasesResult {
-  products: Product[]
-  suppliers: Supplier[]
-  purchases: Purchase[]
-  storageError: string | null
-
-  saveSupplier: typeof saveSupplier
-  receivePurchase: typeof receivePurchase
-  recordPurchasePayment: typeof recordPurchasePayment
-
-  summary: {
-    totalPurchases: number
-    totalPaid: number
-    outstanding: number
-  }
-}
-
-export default function usePurchases(): UsePurchasesResult {
-  const snapshot = useSyncExternalStore(
-    subscribeToProducts,
-    getProductSnapshot,
-  )
-
-  const totalPurchases = snapshot.purchases.reduce(
-    (sum, purchase) => sum + purchase.total,
-    0,
-  )
-
-  const totalPaid = snapshot.purchases.reduce(
-    (sum, purchase) =>
-      sum + getPurchasePaid(purchase),
-    0,
-  )
-
-  return {
-    products: snapshot.products,
-    suppliers: snapshot.suppliers,
-    purchases: snapshot.purchases,
-    storageError: snapshot.error,
-
-    saveSupplier,
-    receivePurchase,
-    recordPurchasePayment,
-
-    summary: {
-      totalPurchases,
-      totalPaid,
-      outstanding: totalPurchases - totalPaid,
-    },
-  }
+import { retailApi } from '../api/retail'
+import { collectPages } from '../api/integration'
+import useResource from './useResource'
+import useProducts from './useProducts'
+import { saveSupplier, receivePurchase, recordPurchasePayment } from '../services/productService'
+export default function usePurchases() {
+  const catalogue = useProducts()
+  const suppliers = useResource('suppliers', async () => (await retailApi.suppliers.list()).data)
+  const purchases = useResource('purchases', () => collectPages(page => retailApi.purchases.list({ page })))
+  const summary = useResource('purchase-summary', async () => (await retailApi.purchases.summary()).data)
+  return { products: catalogue.products, suppliers: suppliers.data ?? [], purchases: purchases.data ?? [], storageError: catalogue.storageError || suppliers.storageError || purchases.storageError || summary.storageError, saveSupplier, receivePurchase, recordPurchasePayment, summary: summary.data ?? { totalPurchases: 0, totalPaid: 0, outstanding: 0 } }
 }

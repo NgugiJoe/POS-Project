@@ -378,6 +378,7 @@ class FinancialReportTests(TestCase):
             "grossProfit": 9000,
             "grossMargin": 20.0,
             "transactions": 2,
+            "itemsSold": 4,
 
             "operatingExpenses": 60000,
             "operatingProfit": -51000,

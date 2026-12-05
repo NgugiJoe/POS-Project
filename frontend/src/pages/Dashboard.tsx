@@ -8,7 +8,8 @@ import {
 } from 'lucide-react'
 
 import { Link } from 'react-router'
-import useInventory from '../hooks/useInventory'
+import useResource from '../hooks/useResource'
+import { retailApi } from '../api/retail'
 import {
   BarChart,
   Bar,
@@ -21,35 +22,11 @@ import {
 
 import StatCard from '../components/StatCard'
 import useCurrentDate from '../hooks/useCurrentDate'
-import useSales from '../hooks/useSales'
 
 import { paymentLabels } from '../types/sale'
 
 import { formatCurrency } from '../utils/currency'
 
-import useExpenses from '../hooks/useExpenses'
-
-import {
-  getBusinessDate,
-} from '../utils/businessDate'
-
-const nairobiDayFormatter = new Intl.DateTimeFormat(
-  'en-KE',
-  {
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    timeZone: 'Africa/Nairobi',
-  },
-)
-
-const weekdayFormatter = new Intl.DateTimeFormat(
-  'en-KE',
-  {
-    weekday: 'short',
-    timeZone: 'Africa/Nairobi',
-  },
-)
 
 const saleTimeFormatter = new Intl.DateTimeFormat(
   'en-KE',
@@ -60,127 +37,16 @@ const saleTimeFormatter = new Intl.DateTimeFormat(
   },
 )
 
-function getDayKey(value: Date | string) {
-  return nairobiDayFormatter.format(
-    typeof value === 'string'
-      ? new Date(value)
-      : value,
-  )
-}
-
-
 export default function Dashboard() {
   const currentDate = useCurrentDate()
-
-  const { expenses } = useExpenses()
-
-const businessToday = getBusinessDate(currentDate)
-
-const todayExpenses = expenses
-  .filter(
-    (expense) =>
-      expense.expenseDate === businessToday,
-  )
-  .reduce(
-    (sum, expense) => sum + expense.amount,
-    0,
-  )
-
-  const { sales } = useSales()
-
-const todayKey = getDayKey(currentDate)
-
-const todaysSales = sales.filter(
-  (sale) => getDayKey(sale.createdAt) === todayKey,
-)
-
-const dashboardSummary = {
-  todaySales: todaysSales.reduce(
-    (sum, sale) => sum + sale.total,
-    0,
-  ) / 100,
-
-  grossProfit: todaysSales.reduce(
-    (sum, sale) =>
-      sum + sale.total - sale.costTotal,
-    0,
-  ) / 100,
-
-  transactions: todaysSales.length,
-}
-const todayOperatingProfit =
-  dashboardSummary.grossProfit -
-  todayExpenses / 100
-
-// Calculate sales for the last seven days.
-const weeklySales = Array.from(
-  { length: 7 },
-  (_, index) => {
-    const date = new Date(
-      currentDate.getTime() -
-      (6 - index) * 86_400_000,
-    )
-
-    const dateKey = getDayKey(date)
-
-    const dailyTotal = sales
-      .filter(
-        (sale) =>
-          getDayKey(sale.createdAt) === dateKey,
-      )
-      .reduce(
-        (sum, sale) => sum + sale.total,
-        0,
-      )
-
-    return {
-      day: weekdayFormatter.format(date),
-      sales: dailyTotal / 100,
-    }
-  },
-)
-
-// Latest five completed transactions.
-const recentSales = [...sales]
-  .sort((a, b) => b.id - a.id)
-  .slice(0, 5)
-  .map((sale) => ({
-    id: sale.receiptNumber,
-
-    itemCount: sale.items.reduce<number>(
-      (sum, item) => sum + item.quantity,
-      0,
-    ),
-
-    paymentMethod:
-      paymentLabels[sale.paymentMethod],
-
-    total: sale.total / 100,
-
-    time: saleTimeFormatter.format(
-      new Date(sale.createdAt),
-    ),
-  }))
-
-const {
-  products,
-  lowStockProducts: inventoryLowStock,
-  storageError,
-} = useInventory()
-
-const lowStockProducts = inventoryLowStock
-  .slice(0, 5)
-  .map((product) => ({
-    id: product.id,
-    name: product.name,
-    quantity: product.stockQuantity,
-    reorderLevel: product.reorderLevel,
-  }))
-
-const today = new Intl.DateTimeFormat('en-KE', {
-  dateStyle: 'full',
-  timeZone: 'Africa/Nairobi',
-}).format(currentDate)
+  const { data: dashboard, storageError } = useResource('dashboard', async () => (await retailApi.reports.dashboard()).data, true, true)
+  const dashboardSummary = { todaySales: (dashboard?.todaySales ?? 0) / 100, grossProfit: (dashboard?.grossProfit ?? 0) / 100, transactions: dashboard?.transactions ?? 0 }
+  const todayExpenses = dashboard?.todayExpenses ?? 0
+  const todayOperatingProfit = (dashboard?.operatingProfit ?? 0) / 100
+  const weeklySales = (dashboard?.weeklySales ?? []).map(row => ({ ...row, sales: row.sales / 100 }))
+  const lowStockProducts = dashboard?.lowStockProducts ?? []
+  const recentSales = (dashboard?.recentSales ?? []).map(sale => ({ id: sale.receiptNumber, itemCount: sale.itemCount, paymentMethod: paymentLabels[sale.paymentMethod], total: sale.total / 100, time: saleTimeFormatter.format(new Date(sale.createdAt)) }))
+  const today = new Intl.DateTimeFormat('en-KE', { dateStyle: 'full', timeZone: 'Africa/Nairobi' }).format(currentDate)
 
   return (
     <div className="space-y-6">
@@ -223,9 +89,10 @@ const today = new Intl.DateTimeFormat('en-KE', {
                    bg-amber-50 p-3 text-sm
                    text-amber-800"
       >
-        Development preview 
+        {storageError || "Live PostgreSQL data"}
       </div>
 
+      {dashboard && <p className="text-sm text-slate-600">Recorded stock losses: {formatCurrency(dashboard.inventoryLosses / 100)} · Profit after losses: {formatCurrency(dashboard.adjustedOperatingProfit / 100)}</p>}
       {/* Statistics cards */}
       <section
   className="grid grid-cols-1 gap-4
@@ -272,7 +139,7 @@ const today = new Intl.DateTimeFormat('en-KE', {
   value={
     storageError
       ? '—'
-      : String(inventoryLowStock.length)
+      : String(dashboard?.lowStockCount ?? 0)
   }
   description="Products requiring attention"
   icon={Package}
@@ -402,9 +269,7 @@ const today = new Intl.DateTimeFormat('en-KE', {
   )}
   {!storageError && lowStockProducts.length === 0 && (
     <p className="py-4 text-sm text-slate-500">
-      {products.length === 0
-        ? 'No products have been registered yet.'
-        : 'No active products require restocking.'}
+      No active products require restocking.
     </p>
   )}
   {lowStockProducts.map((product) => (
@@ -512,7 +377,7 @@ const today = new Intl.DateTimeFormat('en-KE', {
     >
       {storageError
         ? storageError
-        : 'Development mode — sales and inventory are based on records stored in this browser.'}
+        : 'No sales recorded yet.'}
     </td>
   </tr>
 )}

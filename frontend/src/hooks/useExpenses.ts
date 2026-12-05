@@ -1,28 +1,8 @@
-import { useSyncExternalStore } from 'react'
-
-import {
-  getProductSnapshot,
-  subscribeToProducts,
-  saveExpense,
-} from '../services/productService'
-
-import type { Expense } from '../types/expense'
-
-interface UseExpensesResult {
-  expenses: Expense[]
-  storageError: string | null
-  saveExpense: typeof saveExpense
-}
-
-export default function useExpenses(): UseExpensesResult {
-  const snapshot = useSyncExternalStore(
-    subscribeToProducts,
-    getProductSnapshot,
-  )
-
-  return {
-    expenses: snapshot.expenses,
-    storageError: snapshot.error,
-    saveExpense,
-  }
+import { retailApi } from '../api/retail'
+import { collectPages } from '../api/integration'
+import useResource from './useResource'
+import { saveExpense } from '../services/productService'
+export default function useExpenses() {
+  const { data, storageError } = useResource('expenses', () => collectPages(page => retailApi.expenses.list({ page })))
+  return { expenses: data ?? [], storageError, saveExpense }
 }

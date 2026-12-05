@@ -1,17 +1,17 @@
 import { ReceiptText } from 'lucide-react'
 
-import type { Sale } from '../../types/sale'
+import type { Receipt } from '../../types/sale'
 
 import { paymentLabels } from '../../types/sale'
 
 import { formatCurrency } from '../../utils/currency'
 
-import useAccess from '../../hooks/useAccess'
+
 
 
 
 interface SaleReceiptProps {
-  sale: Sale
+  sale: Receipt
 }
 
 const dateFormatter = new Intl.DateTimeFormat(
@@ -28,7 +28,7 @@ const dateFormatter = new Intl.DateTimeFormat(
 export default function SaleReceipt({
   sale,
 }: SaleReceiptProps) {
-  const { settings } = useAccess()
+  const settings = sale.businessSettings
 
   return (
     <div
@@ -64,6 +64,7 @@ export default function SaleReceipt({
 
         <p className="mt-3 font-semibold">
           {sale.receiptNumber}
+          <span className="block text-xs font-normal text-slate-500">Served by {sale.employeeName}</span>
         </p>
 
         <p className="text-xs text-slate-500">

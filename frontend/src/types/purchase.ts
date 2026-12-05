@@ -21,12 +21,16 @@ export interface PurchaseItem {
 }
 
 export interface PurchasePayment {
+  employeeName: string
+  employeeId: number
   id: number
   amount: number
   createdAt: string
 }
 
 export interface Purchase {
+  employeeName: string
+  employeeId: number
   id: number
   purchaseNumber: string
 

@@ -24,7 +24,7 @@ import { parseMoney } from '../../utils/money'
 interface PurchaseFormProps {
   products: Product[]
   suppliers: Supplier[]
-  onSave: (input: PurchaseInput) => void
+  onSave: (input: PurchaseInput) => Promise<void>
   onCancel: () => void
 }
 
@@ -73,6 +73,7 @@ export default function PurchaseForm({
       Number.isSafeInteger(item.quantity) &&
       item.quantity > 0 &&
       item.unitCost !== null &&
+      item.unitCost > 0 &&
       Number.isSafeInteger(
         item.quantity * item.unitCost,
       ),
@@ -161,7 +162,7 @@ export default function PurchaseForm({
     )
   }
 
-  function handleSubmit(
+  async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
@@ -180,7 +181,7 @@ export default function PurchaseForm({
       }))
 
     try {
-      onSave({
+      await onSave({
         supplierId: Number(supplierId),
         invoiceReference,
         items,

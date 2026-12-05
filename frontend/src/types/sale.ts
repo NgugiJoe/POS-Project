@@ -3,35 +3,10 @@ export type PaymentMethod = 'cash' | 'mpesa'
 export interface CartItem {
   productId: number
   quantity: number
+  expectedUnitPrice: number
 }
 
-export interface SaleItem {
-  productId: number
-  productName: string
-  productSku: string
-
-  quantity: number
-  unitPrice: number
-  unitCost: number
-  subtotal: number
-}
-
-export interface Sale {
-  id: number
-  receiptNumber: string
-
-  items: SaleItem[]
-
-  total: number
-  costTotal: number
-
-  paymentMethod: PaymentMethod
-  amountReceived: number
-  change: number
-
-  paymentReference: string
-  createdAt: string
-}
+export type { SaleItem, Sale, Receipt } from '../api/contracts'
 
 export interface CheckoutItem extends CartItem {
   expectedUnitPrice: number
@@ -42,6 +17,7 @@ export interface CheckoutInput {
   paymentMethod: PaymentMethod
   amountReceived: number
   paymentReference: string
+  paymentConfirmed?: boolean
 }
 
 export const paymentLabels: Record<PaymentMethod, string> = {

@@ -34,6 +34,7 @@ from apps.purchases.models import (
 
 from apps.sales.models import (
     Sale,
+    SaleItem,
     PaymentMethod,
 )
 
@@ -402,6 +403,7 @@ def build_financial_report(
         ),
 
         "transactions": transactions,
+        "itemsSold": sum_amount(SaleItem.objects.filter(sale__created_at__gte=start, sale__created_at__lt=end), "quantity"),
 
         "operatingExpenses": operating_expenses,
 

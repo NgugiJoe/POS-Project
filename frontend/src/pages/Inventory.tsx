@@ -199,10 +199,10 @@ export default function Inventory() {
     setSelectedProductId(null)
   }
 
-  function handleAdjustment(
+  async function handleAdjustment(
     input: StockAdjustmentInput,
   ) {
-    const movement = adjustStock(input)
+    const movement = await adjustStock(input)
 
     setNotification(
       `${movement.productName}: stock updated ` +
@@ -269,8 +269,7 @@ export default function Inventory() {
         className="rounded-lg border border-blue-200
                    bg-blue-50 p-3 text-sm text-blue-800"
       >
-        Development mode — inventory records are
-        currently stored in this browser only.
+        Inventory is shared across authenticated devices.
       </div>
 
       {/* Storage error */}

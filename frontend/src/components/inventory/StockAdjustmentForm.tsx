@@ -19,7 +19,7 @@ import {
 interface StockAdjustmentFormProps {
   products: Product[]
   selectedProductId: number | null
-  onSave: (input: StockAdjustmentInput) => void
+  onSave: (input: StockAdjustmentInput) => Promise<void>
   onCancel: () => void
 }
 
@@ -86,7 +86,7 @@ export default function StockAdjustmentForm({
     Number.isSafeInteger(newStock) &&
     notes.trim().length > 0
 
-  function handleSubmit(
+  async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
@@ -98,7 +98,7 @@ export default function StockAdjustmentForm({
     }
 
     try {
-      onSave({
+      await onSave({
         productId: product.id,
         type,
         quantity: amount,

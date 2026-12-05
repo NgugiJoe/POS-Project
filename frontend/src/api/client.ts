@@ -65,9 +65,17 @@ export interface ApiClient {
   patch<T>(path: string, body: unknown): Promise<ApiResult<T>>
 }
 
+let expectedEmployee: number | null = null
+let expectedRole: string | undefined
+export function setExpectedEmployee(id: number | null, role?: string) { expectedEmployee = id; expectedRole = role }
+
 export function createApiClient(fetcher: typeof fetch = globalThis.fetch.bind(globalThis)): ApiClient {
   async function send<T>(path: string, method: ApiMethod, body?: unknown, csrfToken?: string): Promise<ApiResult<T>> {
     const headers = new Headers({ Accept: 'application/json' })
+    if (expectedEmployee !== null && !['/api/auth/me/', '/api/auth/login/', '/api/auth/csrf/', '/api/health/'].includes(path)) {
+      headers.set('X-RetailShop-Employee', String(expectedEmployee))
+      if (expectedRole) headers.set('X-RetailShop-Role', expectedRole)
+    }
     if (method !== 'GET') {
       headers.set('Content-Type', 'application/json')
       if (csrfToken) headers.set('X-CSRFToken', csrfToken)
@@ -100,7 +108,10 @@ export function createApiClient(fetcher: typeof fetch = globalThis.fetch.bind(gl
         if (response.ok) throw new ApiError('protocol', 'The server returned invalid JSON. A submitted write may already have completed.', response.status)
       }
     }
-    if (!response.ok) throw new ApiError('http', errorMessage(data, response.status), response.status, data)
+    if (!response.ok) {
+      if ((response.status === 401 || response.status === 403) && expectedEmployee !== null && typeof window !== 'undefined' && !path.startsWith('/api/auth/me/')) window.dispatchEvent(new Event('retailshop:auth-denied'))
+      throw new ApiError('http', errorMessage(data, response.status), response.status, data)
+    }
     if (!json || data === null) throw new ApiError('protocol', 'Expected a JSON API response. Check the API proxy before retrying.', response.status)
     // T describes the expected API contract; it is not runtime schema validation.
     return { status: response.status, data: data as T }
@@ -109,12 +120,15 @@ export function createApiClient(fetcher: typeof fetch = globalThis.fetch.bind(gl
   async function write<T>(path: string, method: 'POST' | 'PATCH', body: unknown): Promise<ApiResult<T>> {
     // Validate the destination before making any request.
     const url = apiPath(path)
+    const employeeAtStart = expectedEmployee
+    const roleAtStart = expectedRole
     // Fetch a fresh masked token for every write: login can rotate the cookie,
     // and another tab may have changed the session since the previous request.
     const { data } = await send<unknown>('/api/auth/csrf/', 'GET')
     if (!isRecord(data) || typeof data.csrfToken !== 'string' || !data.csrfToken) {
       throw new ApiError('protocol', 'The CSRF endpoint did not return a token.')
     }
+    if (employeeAtStart !== expectedEmployee || roleAtStart !== expectedRole) throw new ApiError('http', 'Employee session changed before submission.', 403)
     // Deliberately no automatic retry, including for 403 or timeouts.
     return send<T>(url, method, body, data.csrfToken)
   }

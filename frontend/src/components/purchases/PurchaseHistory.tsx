@@ -22,7 +22,7 @@ interface PurchaseHistoryProps {
   onPayment: (
     purchaseId: number,
     amount: number,
-  ) => void
+  ) => Promise<void>
 }
 
 const dateFormatter = new Intl.DateTimeFormat(
@@ -46,7 +46,7 @@ function PurchaseCard({
   onPayment: (
     purchaseId: number,
     amount: number,
-  ) => void
+  ) => Promise<void>
 }) {
   const [amount, setAmount] = useState('')
   const [error, setError] = useState('')
@@ -59,7 +59,7 @@ function PurchaseCard({
 
   const parsedAmount = parseMoney(amount)
 
-  function handlePayment(
+  async function handlePayment(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
@@ -75,7 +75,7 @@ function PurchaseCard({
     }
 
     try {
-      onPayment(purchase.id, parsedAmount)
+      await onPayment(purchase.id, parsedAmount)
       setAmount('')
     } catch (err) {
       setError(
@@ -98,7 +98,7 @@ function PurchaseCard({
             </span>
 
             <span className="mt-1 block text-xs text-slate-500">
-              {purchase.purchaseNumber}
+              {purchase.purchaseNumber} · {purchase.employeeName}
               {' · '}
               {formatDate(purchase.createdAt)}
             </span>
@@ -212,7 +212,7 @@ function PurchaseCard({
                   className="flex justify-between gap-3 py-3 text-sm"
                 >
                   <span className="text-slate-500">
-                    {formatDate(payment.createdAt)}
+                    {formatDate(payment.createdAt)} · {payment.employeeName}
                   </span>
 
                   <span className="font-semibold text-green-700">

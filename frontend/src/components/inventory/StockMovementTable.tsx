@@ -144,7 +144,7 @@ export default function StockMovementTable({
               className="mt-3 wrap-break-word
                          text-sm text-slate-600"
             >
-              {movement.notes}
+              {movement.notes}<span className="block text-xs text-slate-500">By {movement.employeeName}</span>
             </p>
 
             <p
@@ -228,7 +228,7 @@ export default function StockMovementTable({
                              wrap-break-word px-5 py-4
                              text-slate-600"
                 >
-                  {movement.notes}
+                  {movement.notes}<span className="block text-xs text-slate-500">By {movement.employeeName}</span>
                 </td>
               </tr>
             ))}

@@ -121,8 +121,8 @@ export default function Expenses() {
     setEditingExpense(null)
   }
 
-  function handleSave(input: ExpenseInput) {
-    saveExpense(input, editingExpense?.id)
+  async function handleSave(input: ExpenseInput) {
+    await saveExpense(input, editingExpense?.id)
 
     setNotification(
       editingExpense
@@ -169,8 +169,7 @@ export default function Expenses() {
       ) : (
         <>
           <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
-            Development mode — expenses are stored
-            in this browser only.
+            Expenses are stored in PostgreSQL.
           </p>
 
           {notification && (
@@ -252,7 +251,7 @@ export default function Expenses() {
                 All Categories
               </option>
 
-              {expenseCategories.map((item) => (
+              {Array.from(new Set([...expenseCategories, ...expenses.map(expense => expense.category)])).map((item) => (
                 <option key={item} value={item}>
                   {item}
                 </option>

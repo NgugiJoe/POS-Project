@@ -6,7 +6,10 @@ from .views import (
 )
 
 
+from .recovery import RecoveryView
+
 urlpatterns = [
+    path("integration/recovery/", RecoveryView.as_view(), name="integration-recovery"),
     path(
         "health/",
         health_check,

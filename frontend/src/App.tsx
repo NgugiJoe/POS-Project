@@ -11,6 +11,7 @@ import MainLayout from './layouts/MainLayout'
 import Login from './pages/Login'
 
 import useAccess from './hooks/useAccess'
+import { startSessionMonitoring } from './services/accessService'
 
 import {
   RequireSession,
@@ -59,14 +60,18 @@ const Settings = lazy(
 )
 
 export default function App() {
-  const { settings } = useAccess()
+  const { settings, loading, epoch } = useAccess()
+
+  useEffect(startSessionMonitoring, [])
 
   useEffect(() => {
     document.title = settings.businessName
   }, [settings.businessName])
 
+  if (loading) return <main className="p-8 text-center" role="status">Checking Django session…</main>
+
   return (
-    <Routes>
+    <Routes key={epoch}>
 
       {/* Public login route */}
       <Route

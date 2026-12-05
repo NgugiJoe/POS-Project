@@ -15,7 +15,7 @@ interface ProductFormProps {
   onSave: (
     input: ProductInput,
     openingStock: number,
-  ) => void
+  ) => Promise<void>
 
   onCancel: () => void
 }
@@ -71,7 +71,7 @@ export default function ProductForm({
 }: ProductFormProps) {
   const [error, setError] = useState('')
 
-  function handleSubmit(
+  async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
@@ -110,7 +110,7 @@ export default function ProductForm({
         ? 0
         : Number(read('openingStock'))
 
-      onSave(input, openingStock)
+      await onSave(input, openingStock)
     } catch (err) {
       setError(
         err instanceof Error

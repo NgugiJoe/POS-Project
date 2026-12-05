@@ -16,17 +16,18 @@ import {
 
 import { Link } from 'react-router'
 
-import useSales from '../hooks/useSales'
+import { usePOS } from '../hooks/useSales'
+import { refreshData } from '../hooks/useResource'
 
 import SaleReceipt from
   '../components/pos/SaleReceipt'
 
-import type { Product } from '../types/product'
+import type { CashierProduct as Product } from '../api/contracts'
 
 import type {
   CartItem,
   PaymentMethod,
-  Sale,
+  Receipt,
 } from '../types/sale'
 
 import { formatCurrency } from '../utils/currency'
@@ -49,7 +50,7 @@ export default function POS() {
     products,
     storageError,
     completeSale,
-  } = useSales()
+  } = usePOS()
 
 const { employee } = useAccess()
 
@@ -80,7 +81,7 @@ const canManageProducts =
   const [error, setError] = useState('')
 
   const [receipt, setReceipt] =
-    useState<Sale | null>(null)
+    useState<Receipt | null>(null)
 
   const searchRef =
     useRef<HTMLInputElement>(null)
@@ -123,8 +124,9 @@ const canManageProducts =
     return [{
       product,
       quantity: item.quantity,
+      expectedUnitPrice: item.expectedUnitPrice,
       subtotal:
-        product.sellingPrice * item.quantity,
+        item.expectedUnitPrice * item.quantity,
     }]
   })
 
@@ -150,6 +152,7 @@ const canManageProducts =
     cartItems.every(
       (item) =>
         item.product.isActive &&
+        item.expectedUnitPrice === item.product.sellingPrice &&
         item.quantity > 0 &&
         item.quantity <= item.product.stockQuantity,
     )
@@ -158,6 +161,8 @@ const canManageProducts =
     paymentMethod === 'cash'
       ? received !== null && received >= total
       : mpesaConfirmed
+
+  const priceChanged = cartItems.some(item => item.expectedUnitPrice !== item.product.sellingPrice)
 
   const canCheckout =
     !storageError &&
@@ -208,6 +213,7 @@ const canManageProducts =
         {
           productId: product.id,
           quantity: 1,
+          expectedUnitPrice: product.sellingPrice,
         },
       ]
     })
@@ -299,7 +305,7 @@ const canManageProducts =
     searchRef.current?.focus()
   }
 
-  function handleCheckout(
+  async function handleCheckout(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
@@ -313,12 +319,12 @@ const canManageProducts =
     }
 
     try {
-      const sale = completeSale({
+      const sale = await completeSale({
         items: cartItems.map((item) => ({
           productId: item.product.id,
           quantity: item.quantity,
           expectedUnitPrice:
-            item.product.sellingPrice,
+            item.expectedUnitPrice,
         })),
 
         paymentMethod,
@@ -329,6 +335,7 @@ const canManageProducts =
             : total,
 
         paymentReference,
+        paymentConfirmed: paymentMethod === 'mpesa' && mpesaConfirmed,
       })
 
       clearCart()
@@ -346,6 +353,7 @@ const canManageProducts =
           ? err.message
           : 'Unable to complete the sale.',
       )
+      refreshData()
     }
   }
 
@@ -388,6 +396,7 @@ const canManageProducts =
       </div>
 
       {/* Error messages */}
+      {priceChanged && <div role="alert" className="rounded-lg bg-amber-50 p-3 text-amber-900">A cart price has changed. Clear and rebuild the cart after confirming the new prices with the customer.</div>}
       {(error || storageError) && (
         <div
           role="alert"
@@ -678,7 +687,7 @@ const canManageProducts =
 
                       <p className="text-xs text-slate-500">
                         {formatCurrency(
-                          item.product.sellingPrice / 100,
+                          item.expectedUnitPrice / 100,
                         )}
                         {' each'}
                       </p>

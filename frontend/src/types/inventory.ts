@@ -20,6 +20,9 @@ export interface StockMovement {
 
   productName: string
   productSku: string
+  employeeId: number
+  employeeName: string
+  unitCost: number
 
   type: StockMovementType
   quantity: number

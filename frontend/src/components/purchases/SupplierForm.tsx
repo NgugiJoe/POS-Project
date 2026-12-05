@@ -10,7 +10,7 @@ import type {
 
 interface SupplierFormProps {
   supplier: Supplier | null
-  onSave: (input: SupplierInput) => void
+  onSave: (input: SupplierInput) => Promise<void>
   onCancel: () => void
 }
 
@@ -27,7 +27,7 @@ export default function SupplierForm({
 }: SupplierFormProps) {
   const [error, setError] = useState('')
 
-  function handleSubmit(
+  async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
@@ -36,7 +36,7 @@ export default function SupplierForm({
     const formData = new FormData(event.currentTarget)
 
     try {
-      onSave({
+      await onSave({
         name: String(formData.get('name') ?? ''),
         phone: String(formData.get('phone') ?? ''),
       })

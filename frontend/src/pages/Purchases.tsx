@@ -164,8 +164,8 @@ export default function Purchases() {
     setEditingSupplier(null)
   }
 
-  function handleSupplierSave(input: SupplierInput) {
-    const supplier = saveSupplier(
+  async function handleSupplierSave(input: SupplierInput) {
+    const supplier = await saveSupplier(
       input,
       editingSupplier?.id,
     )
@@ -177,8 +177,8 @@ export default function Purchases() {
     closeForm()
   }
 
-  function handlePurchaseSave(input: PurchaseInput) {
-    const purchase = receivePurchase(input)
+  async function handlePurchaseSave(input: PurchaseInput) {
+    const purchase = await receivePurchase(input)
 
     setNotification(
       `${purchase.purchaseNumber} recorded successfully. ` +
@@ -191,11 +191,11 @@ export default function Purchases() {
     closeForm()
   }
 
-  function handlePayment(
+  async function handlePayment(
     purchaseId: number,
     amount: number,
   ) {
-    const purchase = recordPurchasePayment(
+    const purchase = await recordPurchasePayment(
       purchaseId,
       amount,
     )
@@ -248,8 +248,7 @@ export default function Purchases() {
       </div>
 
       <p className="rounded-lg border border-blue-200 bg-blue-50 p-3 text-sm text-blue-800">
-        Development mode — purchase and supplier
-        records are stored in this browser only.
+        Purchases and supplier payments are stored in PostgreSQL.
       </p>
 
       {storageError && (

@@ -6,7 +6,6 @@ import { Save, X } from 'lucide-react'
 import type {
   Expense,
   ExpenseInput,
-  ExpenseCategory,
 } from '../../types/expense'
 
 import {
@@ -18,7 +17,7 @@ import { parseMoney } from '../../utils/money'
 interface ExpenseFormProps {
   expense: Expense | null
   today: string
-  onSave: (input: ExpenseInput) => void
+  onSave: (input: ExpenseInput) => Promise<void>
   onCancel: () => void
 }
 
@@ -36,7 +35,7 @@ export default function ExpenseForm({
 }: ExpenseFormProps) {
   const [error, setError] = useState('')
 
-  function handleSubmit(
+  async function handleSubmit(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
@@ -56,10 +55,10 @@ export default function ExpenseForm({
     }
 
     try {
-      onSave({
+      await onSave({
         category: String(
           formData.get('category') ?? '',
-        ) as ExpenseCategory,
+        ),
 
         description: String(
           formData.get('description') ?? '',
@@ -133,7 +132,7 @@ export default function ExpenseForm({
                 Select category
               </option>
 
-              {expenseCategories.map((category) => (
+              {Array.from(new Set([...expenseCategories, ...(expense ? [expense.category] : [])])).map((category) => (
                 <option
                   key={category}
                   value={category}
@@ -185,7 +184,7 @@ export default function ExpenseForm({
             name="description"
             required
             rows={3}
-            maxLength={300}
+            maxLength={500}
             defaultValue={expense?.description ?? ''}
             placeholder="Describe what the money was spent on..."
             className={`${inputClass} resize-y`}

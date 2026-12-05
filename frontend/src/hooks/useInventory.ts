@@ -1,71 +1,10 @@
+import { retailApi } from '../api/retail'
+import { collectPages } from '../api/integration'
+import useResource from './useResource'
 import useProducts from './useProducts'
-
-import {
-  isLowStock,
-} from '../services/productService'
-
 export default function useInventory() {
-  const {
-    products,
-    movements,
-    storageError,
-    adjustStock,
-  } = useProducts()
-
-  const activeProducts = products.filter(
-    (product) => product.isActive,
-  )
-
-  const lowStockProducts = activeProducts.filter(
-    isLowStock,
-  )
-
-  const outOfStockProducts = activeProducts.filter(
-    (product) => product.stockQuantity === 0,
-  )
-
-  // Monetary values are stored in cents.
-  // Include inactive products because their physical
-  // stock may still be present in the shop.
-  const costValue = products.reduce(
-    (total, product) =>
-      total +
-      product.buyingPrice * product.stockQuantity,
-    0,
-  )
-
-  const retailValue = products.reduce(
-    (total, product) =>
-      total +
-      product.sellingPrice * product.stockQuantity,
-    0,
-  )
-
-  const potentialProfit = retailValue - costValue
-
-  const totalStockUnits = products.reduce(
-    (total, product) =>
-      total + product.stockQuantity,
-    0,
-  )
-
-  return {
-    products,
-    movements,
-    activeProducts,
-    lowStockProducts,
-    outOfStockProducts,
-    storageError,
-    adjustStock,
-
-    summary: {
-      totalProducts: products.length,
-      totalStockUnits,
-      costValue,
-      retailValue,
-      potentialProfit,
-      lowStockCount: lowStockProducts.length,
-      outOfStockCount: outOfStockProducts.length,
-    },
-  }
+  const products = useProducts()
+  const history = useResource('movements', () => collectPages(page => retailApi.inventory.movements({ page })))
+  const summary = useResource('inventory-summary', async () => (await retailApi.inventory.summary()).data, true, true)
+  return { ...products, movements: history.data ?? [], storageError: products.storageError || history.storageError || summary.storageError, summary: summary.data ?? { totalProducts: 0, totalStockUnits: 0, costValue: 0, retailValue: 0, potentialProfit: 0, lowStockCount: 0, outOfStockCount: 0 } }
 }

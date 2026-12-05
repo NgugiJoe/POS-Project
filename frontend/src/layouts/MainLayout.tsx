@@ -26,6 +26,10 @@ import {
 } from 'lucide-react'
 
 import useAccess from '../hooks/useAccess'
+import { refreshData } from '../hooks/useResource'
+import { useWriteState } from '../services/writeService'
+import RecoveryPanel from '../components/RecoveryPanel'
+import PasswordChange from '../components/PasswordChange'
 
 import type { AppPath } from '../types/access'
 
@@ -102,7 +106,15 @@ export default function MainLayout() {
     employee,
     settings,
     signOut,
+    busy: authBusy,
+    storageError: sessionError,
+    refreshSession,
   } = useAccess()
+
+  const { busy, pending, storageError, recoveryVersion } = useWriteState()
+  const [passwordOpen, setPasswordOpen] = useState(false)
+  const [logoutError, setLogoutError] = useState('')
+  async function logout() { if (busy || authBusy) return; if (pending.length && !window.confirm('A transaction is unresolved. Sign out anyway? Its recovery key remains in this browser.')) return; try { await signOut() } catch (e) { setLogoutError(String(e)) } }
 
   if (!employee) {
     return null
@@ -184,7 +196,8 @@ export default function MainLayout() {
         <div className="space-y-3 border-t border-brand-800 p-4">
           <button
             type="button"
-            onClick={signOut}
+            onClick={() => void logout()}
+            disabled={busy || authBusy}
             className="flex w-full items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium text-brand-100 hover:bg-brand-800"
           >
             <LogOut size={19} />
@@ -192,7 +205,7 @@ export default function MainLayout() {
           </button>
 
           <p className="px-4 text-xs text-brand-200">
-            Development preview
+            Connected to Django
           </p>
         </div>
       </aside>
@@ -239,7 +252,8 @@ export default function MainLayout() {
 
               <button
                 type="button"
-                onClick={signOut}
+                onClick={() => void logout()}
+            disabled={busy || authBusy}
                 aria-label="Sign out"
                 title="Sign out"
                 className="rounded-lg p-2 text-slate-500 hover:bg-red-50 hover:text-red-600 lg:hidden"
@@ -265,6 +279,12 @@ export default function MainLayout() {
         </header>
 
         <main className="p-4 sm:p-6 lg:p-8">
+          <div className="mb-3 flex flex-wrap justify-end gap-3 text-sm"><button className="text-brand-700 underline" onClick={() => { void refreshSession(); refreshData() }}>Refresh records</button><button className="text-brand-700 underline" disabled={busy || pending.length > 0 || Boolean(sessionError)} onClick={() => setPasswordOpen(!passwordOpen)}>Change my password</button></div>
+          {sessionError && <p role="alert" className="mb-3 rounded bg-red-50 p-3 text-red-700">{sessionError}</p>}
+          {logoutError && <p role="alert" className="text-red-700">{logoutError}</p>}
+          <RecoveryPanel />
+          {passwordOpen && <PasswordChange onClose={() => setPasswordOpen(false)}/>}
+          <fieldset disabled={busy || pending.length > 0 || Boolean(storageError) || Boolean(sessionError)} className="min-w-0">
           <Suspense
             fallback={
               <div className="flex min-h-64 items-center justify-center">
@@ -279,8 +299,9 @@ export default function MainLayout() {
               </div>
             }
           >
-            <Outlet />
+            <Outlet key={recoveryVersion} />
           </Suspense>
+          </fieldset>
         </main>
       </div>
     </div>

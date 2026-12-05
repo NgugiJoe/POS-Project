@@ -15,6 +15,9 @@ import {
 import StatCard from '../components/StatCard'
 
 import useAccess from '../hooks/useAccess'
+import useResource, { refreshData } from '../hooks/useResource'
+import { retailApi } from '../api/retail'
+import { write } from '../services/writeService'
 
 import type {
   Employee,
@@ -31,12 +34,14 @@ const inputClass =
 
 export default function Employees() {
   const {
-    employees,
-    storageError,
     saveEmployee,
     toggleEmployeeStatus,
   } = useAccess()
 
+  const resource = useResource('employees', async () => (await retailApi.employees.list()).data)
+  const employees = resource.data ?? []
+  const storageError = resource.storageError
+  const [resetEmployee, setResetEmployee] = useState<Employee | null>(null)
   const [formOpen, setFormOpen] = useState(false)
 
   const [editingEmployee, setEditingEmployee] =
@@ -67,7 +72,7 @@ export default function Employees() {
     setError('')
   }
 
-  function handleSave(
+  async function handleSave(
     event: FormEvent<HTMLFormElement>,
   ) {
     event.preventDefault()
@@ -77,14 +82,15 @@ export default function Employees() {
     const data = new FormData(event.currentTarget)
 
     try {
-      const employee = saveEmployee(
+      const employee = await write('Save employee', () => saveEmployee(
         {
           name: String(data.get('name') ?? ''),
           username: String(data.get('username') ?? ''),
           role: String(data.get('role') ?? '') as StaffRole,
         },
-        editingEmployee?.id,
-      )
+        editingEmployee?.id, String(data.get('password') ?? ''),
+      ))
+      refreshData()
 
       setNotification(
         `${employee.name} saved successfully.`,
@@ -100,12 +106,12 @@ export default function Employees() {
     }
   }
 
-  function handleToggle(employee: Employee) {
+  async function handleToggle(employee: Employee) {
     setError('')
     setNotification('')
 
     try {
-      toggleEmployeeStatus(employee.id)
+      await write('Update employee status', () => toggleEmployeeStatus(employee))
 
       setNotification(
         employee.isActive
@@ -148,8 +154,7 @@ export default function Employees() {
       </div>
 
       <p className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-800">
-        Development accounts only. Secure authentication
-        will be enabled when the backend is connected.
+        Employee accounts and passwords are managed by Django.
       </p>
 
       {(error || storageError) && (
@@ -247,6 +252,7 @@ export default function Employees() {
                   </label>
                 </div>
 
+                {!editingEmployee && <label className="block text-sm font-medium">Temporary password *<input type="password" name="password" minLength={10} maxLength={4096} required autoComplete="new-password" className={inputClass}/></label>}
                 <div className="rounded-lg bg-slate-50 p-4 text-sm text-slate-600">
                   <p>
                     <strong>Cashier:</strong> Can record sales.
@@ -280,6 +286,9 @@ export default function Employees() {
             </section>
           )}
 
+          {resetEmployee && <form className="rounded-xl bg-white border p-4 space-y-3" onSubmit={async event => { event.preventDefault(); setError(''); const data = new FormData(event.currentTarget); try { await write('Reset employee password', () => retailApi.employees.resetPassword(resetEmployee.id, String(data.get('newPassword')))); setNotification('Password reset. Previous sessions are invalid.'); setResetEmployee(null) } catch (e) { setError(e instanceof Error ? e.message : 'Password reset failed.') } }}>
+            <h2 className="font-semibold">Reset password for {resetEmployee.name}</h2><input aria-label="New password" name="newPassword" type="password" minLength={10} required autoComplete="new-password" className={inputClass}/><div className="flex gap-3"><button type="submit" className="rounded bg-brand-700 px-4 py-2 text-white">Reset password</button><button type="button" onClick={() => setResetEmployee(null)}>Cancel</button></div>
+          </form>}
           {/* Employee statistics */}
           <section className="grid gap-4 sm:grid-cols-3">
             <StatCard
@@ -370,6 +379,7 @@ export default function Employees() {
                         Edit
                       </button>
 
+                      <button type="button" className="rounded border px-4 py-2 text-sm" onClick={() => { setResetEmployee(employee); window.scrollTo({ top: 0 }) }}>Reset password</button>
                       <button
                         type="button"
                         onClick={() => handleToggle(employee)}

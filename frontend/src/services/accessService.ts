@@ -1,412 +1,77 @@
-import type {
-  Employee,
-  EmployeeInput,
-  BusinessSettings,
-} from '../types/access'
+import { retailApi } from '../api/retail.js'
+import { ApiError, setExpectedEmployee } from '../api/client.js'
+import { defaultSettings } from '../types/access.js'
+import type { Employee, EmployeeInput, BusinessSettings } from '../types/access.js'
 
-import {
-  defaultSettings,
-} from '../types/access'
-
-const STORAGE_KEY = 'retailshop.access.v1'
-const SESSION_KEY = 'retailshop.demo-session.v1'
-
-const defaultOwner: Employee = {
-  id: 1,
-  name: 'Shop Owner',
-  username: 'owner',
-  role: 'owner',
-  isActive: true,
-}
-
-interface AccessData {
-  version: 1
-  employees: Employee[]
-  settings: BusinessSettings
-}
-
-interface AccessSnapshot {
-  employees: Employee[]
-  settings: BusinessSettings
-  employeeId: number | null
-  error: string | null
-}
-
-function isEmployee(value: unknown): value is Employee {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-
-  const employee = value as Employee
-
-  return (
-    Number.isSafeInteger(employee.id) &&
-    employee.id > 0 &&
-    typeof employee.name === 'string' &&
-    employee.name.trim().length > 0 &&
-    typeof employee.username === 'string' &&
-    /^[a-z0-9._-]{3,30}$/.test(employee.username) &&
-    (
-      employee.role === 'owner' ||
-      employee.role === 'manager' ||
-      employee.role === 'cashier'
-    ) &&
-    typeof employee.isActive === 'boolean'
-  )
-}
-
-function isSettings(
-  value: unknown,
-): value is BusinessSettings {
-  if (typeof value !== 'object' || value === null) {
-    return false
-  }
-
-  const settings = value as BusinessSettings
-
-  return (
-    typeof settings.businessName === 'string' &&
-    settings.businessName.trim().length > 0 &&
-    settings.businessName.length <= 100 &&
-    typeof settings.phone === 'string' &&
-    settings.phone.length <= 30 &&
-    typeof settings.address === 'string' &&
-    settings.address.length <= 200 &&
-    typeof settings.receiptFooter === 'string' &&
-    settings.receiptFooter.length <= 200
-  )
-}
-
-function loadAccess(): AccessSnapshot {
-  const initial: AccessSnapshot = {
-    employees: [defaultOwner],
-    settings: { ...defaultSettings },
-    employeeId: null,
-    error: null,
-  }
-
-  try {
-    const stored = localStorage.getItem(STORAGE_KEY)
-
-    let employees = initial.employees
-    let settings = initial.settings
-
-    if (stored !== null) {
-      const parsed: unknown = JSON.parse(stored)
-
-      if (
-        typeof parsed !== 'object' ||
-        parsed === null
-      ) {
-        throw new Error('Invalid access data.')
-      }
-
-      const data = parsed as Partial<AccessData>
-
-      if (
-        data.version !== 1 ||
-        !Array.isArray(data.employees) ||
-        !data.employees.every(isEmployee) ||
-        !isSettings(data.settings)
-      ) {
-        throw new Error('Invalid employee records.')
-      }
-
-      const records: Employee[] = data.employees
-
-      const owners = records.filter(
-        (employee) => employee.role === 'owner',
-      )
-
-      if (
-        owners.length !== 1 ||
-        !owners[0].isActive ||
-        owners[0].id !== 1 ||
-        new Set(
-          records.map((employee) => employee.id),
-        ).size !== records.length ||
-        new Set(
-          records.map((employee) => employee.username),
-        ).size !== records.length
-      ) {
-        throw new Error('Invalid employee accounts.')
-      }
-
-      employees = records
-      settings = data.settings
-    }
-
-    const sessionId = Number(
-      sessionStorage.getItem(SESSION_KEY),
-    )
-
-    const employee = employees.find(
-      (item) =>
-        item.id === sessionId &&
-        item.isActive,
-    )
-
-    return {
-      employees,
-      settings,
-      employeeId: employee?.id ?? null,
-      error: null,
-    }
-  } catch {
-    return {
-      ...initial,
-      error:
-        'Employee or settings data could not be read. ' +
-        'Existing records have not been overwritten.',
-    }
-  }
-}
-
-let snapshot: AccessSnapshot = loadAccess()
-
+type State = { employee: Employee | null; settings: BusinessSettings; loading: boolean; error: string | null; busy: boolean; logoutUnconfirmed: boolean; epoch: number }
+function hasUnconfirmedLogout() { try { return sessionStorage.getItem('retailshop.logout-unconfirmed') === '1' } catch { return false } }
+let state: State = { employee: null, settings: defaultSettings, loading: !hasUnconfirmedLogout(), error: hasUnconfirmedLogout() ? 'Logout was not confirmed. Retry logout before using this device.' : null, busy: false, logoutUnconfirmed: hasUnconfirmedLogout(), epoch: 0 }
 const listeners = new Set<() => void>()
-
-export function getAccessSnapshot(): AccessSnapshot {
-  return snapshot
+let request = 0
+let checking: number | null = null
+export const getAccessSnapshot = () => state
+export function subscribeToAccess(fn: () => void) { listeners.add(fn); return () => { listeners.delete(fn) } }
+function publish(changes: Partial<State>) { state = { ...state, ...changes }; listeners.forEach(fn => fn()) }
+function identity(employee: Employee | null) {
+  const changed = employee?.id !== state.employee?.id || employee?.role !== state.employee?.role
+  if (changed && typeof window !== 'undefined') window.dispatchEvent(new Event('retailshop:identity-change'))
+  setExpectedEmployee(employee?.id ?? null, employee?.role)
+  publish({ employee, ...(changed ? { epoch: state.epoch + 1, settings: defaultSettings } : {}) })
 }
-
-export function subscribeToAccess(
-  listener: () => void,
-) {
-  listeners.add(listener)
-
-  return () => {
-    listeners.delete(listener)
-  }
-}
-
-function publish(next: AccessSnapshot) {
-  snapshot = next
-
-  listeners.forEach((listener) => listener())
-}
-
-function requireOwner() {
-  if (snapshot.error) {
-    throw new Error(snapshot.error)
-  }
-
-  const employee = snapshot.employees.find(
-    (item) =>
-      item.id === snapshot.employeeId &&
-      item.isActive,
-  )
-
-  if (employee?.role !== 'owner') {
-    throw new Error('Owner access is required.')
-  }
-}
-
-function persistAccess(
-  employees: Employee[],
-  settings: BusinessSettings,
-) {
-  if (snapshot.error) {
-    throw new Error(snapshot.error)
-  }
-
-  const data: AccessData = {
-    version: 1,
-    employees,
-    settings,
-  }
-
+export async function refreshSession() {
+  if (state.busy || state.logoutUnconfirmed || checking !== null) return
+  const sequence = ++request
+  checking = sequence
   try {
-    localStorage.setItem(
-      STORAGE_KEY,
-      JSON.stringify(data),
-    )
-  } catch {
-    throw new Error(
-      'Unable to save employee or settings data.',
-    )
-  }
-
-  publish({
-    ...snapshot,
-    employees,
-    settings,
-  })
+    const { data } = await retailApi.auth.me()
+    if (sequence !== request) return
+    if (!data.employee?.isActive) throw new ApiError('http', 'Inactive account.', 401)
+    const changed = data.employee.id !== state.employee?.id || data.employee.role !== state.employee?.role
+    if (changed) publish({ loading: true })
+    identity(data.employee)
+    const { data: settings } = await retailApi.settings.get()
+    if (sequence !== request) return
+    publish({ settings, loading: false, error: null })
+  } catch (error) {
+    if (sequence !== request) return
+    if (error instanceof ApiError && (error.status === 401 || error.status === 403)) {
+      identity(null)
+      publish({ loading: false, error: null })
+    } else {
+      publish({ loading: false, error: 'Unable to verify your session or settings. Writes are paused. Reconnect and refresh.' })
+    }
+  } finally { if (checking === sequence) checking = null }
 }
-
-// Temporary demonstration sign-in.
-export function signIn(employeeId: number) {
-  if (snapshot.error) {
-    throw new Error(snapshot.error)
-  }
-
-  const employee = snapshot.employees.find(
-    (item) => item.id === employeeId,
-  )
-
-  if (!employee || !employee.isActive) {
-    throw new Error('This account is unavailable.')
-  }
-
+function broadcast() { try { localStorage.setItem('retailshop.session-change', String(Date.now()) + ':' + Math.random()) } catch { /* focus checks remain active */ } }
+export async function signIn(username: string, password: string) {
+  if (state.busy || state.logoutUnconfirmed) throw new Error('Confirm logout before signing in again.')
+  ++request; checking = null; publish({ busy: true, error: null }); identity(null)
   try {
-    sessionStorage.setItem(
-      SESSION_KEY,
-      String(employee.id),
-    )
-  } catch {
-    throw new Error('Unable to start the demo session.')
-  }
-
-  publish({
-    ...snapshot,
-    employeeId: employee.id,
-  })
+    const { data } = await retailApi.auth.login(username, password)
+    identity(data.employee)
+    broadcast()
+    try { const { data: settings } = await retailApi.settings.get(); publish({ settings, loading: false }) }
+    catch { identity(null); publish({ error: 'Signed in, but settings could not be loaded. Retry session verification.' }) }
+  } finally { publish({ busy: false, loading: false }) }
 }
-
-export function signOut() {
-  let error = snapshot.error
-
-  try {
-    sessionStorage.removeItem(SESSION_KEY)
-  } catch {
-    error = 'Unable to clear browser session storage.'
-  }
-
-  publish({
-    ...snapshot,
-    employeeId: null,
-    error,
-  })
+export async function signOut() {
+  if (state.busy) return
+  ++request; checking = null; publish({ busy: true, error: null })
+  try { await retailApi.auth.logout(); identity(null); try { sessionStorage.removeItem('retailshop.logout-unconfirmed') } catch { /* browser storage unavailable */ } publish({ logoutUnconfirmed: false }); broadcast() }
+  catch (error) { identity(null); try { sessionStorage.setItem('retailshop.logout-unconfirmed', '1') } catch { /* state remains locked until reload */ } publish({ logoutUnconfirmed: true, error: 'Logout could not be confirmed. Reconnect and verify your session before leaving this device.' }); throw error }
+  finally { publish({ busy: false, loading: false }) }
 }
-
-// Create or edit an employee.
-export function saveEmployee(
-  input: EmployeeInput,
-  id?: number,
-): Employee {
-  requireOwner()
-
-  const name = input.name.trim()
-  const username = input.username.trim().toLowerCase()
-
-  if (!name || name.length > 100) {
-    throw new Error('Enter a valid employee name.')
-  }
-
-  if (!/^[a-z0-9._-]{3,30}$/.test(username)) {
-    throw new Error(
-      'Username must contain 3–30 letters, numbers, ' +
-      'dots, underscores or hyphens.',
-    )
-  }
-
-  if (
-    input.role !== 'manager' &&
-    input.role !== 'cashier'
-  ) {
-    throw new Error('Select a valid employee role.')
-  }
-
-  const duplicate = snapshot.employees.some(
-    (employee) =>
-      employee.id !== id &&
-      employee.username === username,
-  )
-
-  if (duplicate) {
-    throw new Error('This username is already in use.')
-  }
-
-  const existing = snapshot.employees.find(
-    (employee) => employee.id === id,
-  )
-
-  if (id !== undefined && !existing) {
-    throw new Error('Employee not found.')
-  }
-
-  if (existing?.role === 'owner') {
-    throw new Error(
-      'The primary owner account cannot be modified.',
-    )
-  }
-
-  const nextId =
-    snapshot.employees.reduce(
-      (max, employee) => Math.max(max, employee.id),
-      0,
-    ) + 1
-
-  const employee: Employee = {
-    id: existing?.id ?? nextId,
-    name,
-    username,
-    role: input.role,
-    isActive: existing?.isActive ?? true,
-  }
-
-  const employees = existing
-    ? snapshot.employees.map((item) =>
-        item.id === employee.id ? employee : item,
-      )
-    : [...snapshot.employees, employee]
-
-  persistAccess(employees, snapshot.settings)
-
-  return employee
+export async function saveEmployee(input: EmployeeInput, id?: number, password = '') {
+  return id === undefined ? (await retailApi.employees.create({ ...input, password })).data : (await retailApi.employees.update(id, input)).data
 }
-
-// Activate or deactivate an employee.
-export function toggleEmployeeStatus(id: number) {
-  requireOwner()
-
-  const employee = snapshot.employees.find(
-    (item) => item.id === id,
-  )
-
-  if (!employee) {
-    throw new Error('Employee not found.')
-  }
-
-  if (employee.role === 'owner') {
-    throw new Error(
-      'The primary owner account cannot be deactivated.',
-    )
-  }
-
-  persistAccess(
-    snapshot.employees.map((item) =>
-      item.id === id
-        ? {
-            ...item,
-            isActive: !item.isActive,
-          }
-        : item,
-    ),
-    snapshot.settings,
-  )
-}
-
-// Update the shop's business details.
-export function saveBusinessSettings(
-  input: BusinessSettings,
-): BusinessSettings {
-  requireOwner()
-
-  const settings: BusinessSettings = {
-    businessName: input.businessName.trim(),
-    phone: input.phone.trim(),
-    address: input.address.trim(),
-    receiptFooter: input.receiptFooter.trim(),
-  }
-
-  if (!isSettings(settings)) {
-    throw new Error(
-      'Enter a valid business name and contact details.',
-    )
-  }
-
-  persistAccess(snapshot.employees, settings)
-
-  return settings
+export async function toggleEmployeeStatus(employee: Employee) { return (await retailApi.employees.update(employee.id, { isActive: !employee.isActive })).data }
+export async function saveBusinessSettings(input: BusinessSettings) { const { data } = await retailApi.settings.update(input); publish({ settings: data }); return data }
+export function startSessionMonitoring() {
+  void refreshSession()
+  const check = () => { if (document.visibilityState === 'visible') void refreshSession() }
+  const change = (e: StorageEvent) => { if (e.key === 'retailshop.session-change') { if (!state.busy && !state.logoutUnconfirmed) { ++request; checking = null; identity(null); publish({ loading: true }); void refreshSession() } } }
+  const denied = () => { void refreshSession() }
+  window.addEventListener('focus', check); document.addEventListener('visibilitychange', check); window.addEventListener('storage', change); window.addEventListener('retailshop:auth-denied', denied)
+  const interval = window.setInterval(check, 30_000)
+  return () => { ++request; checking = null; clearInterval(interval); window.removeEventListener('focus', check); document.removeEventListener('visibilitychange', check); window.removeEventListener('storage', change); window.removeEventListener('retailshop:auth-denied', denied) }
 }

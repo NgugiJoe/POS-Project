@@ -1,35 +1,12 @@
-import { useSyncExternalStore } from 'react'
-
-import {
-  getProductSnapshot,
-  subscribeToProducts,
-  completeSale,
-} from '../services/productService'
-
-import type { Product } from '../types/product'
-
-import type {
-  Sale,
-  CheckoutInput,
-} from '../types/sale'
-
-interface UseSalesResult {
-  products: Product[]
-  sales: Sale[]
-  storageError: string | null
-  completeSale: (input: CheckoutInput) => Sale
+import { retailApi } from '../api/retail'
+import { collectPages } from '../api/integration'
+import useResource from './useResource'
+import { completeSale } from '../services/productService'
+export function usePOS() {
+  const { data, storageError } = useResource('pos-products', async () => (await retailApi.products.list()).data, true, true)
+  return { products: data ?? [], storageError, completeSale }
 }
-
-export default function useSales(): UseSalesResult {
-  const snapshot = useSyncExternalStore(
-    subscribeToProducts,
-    getProductSnapshot,
-  )
-
-  return {
-    products: snapshot.products,
-    sales: snapshot.sales,
-    storageError: snapshot.error,
-    completeSale,
-  }
+export default function useSales() {
+  const { data, storageError } = useResource('sales-history', () => collectPages(page => retailApi.sales.list({ page })))
+  return { sales: data ?? [], storageError }
 }

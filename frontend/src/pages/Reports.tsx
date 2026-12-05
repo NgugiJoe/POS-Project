@@ -9,9 +9,9 @@ import {
 
 import StatCard from '../components/StatCard'
 
-import useSales from '../hooks/useSales'
-import usePurchases from '../hooks/usePurchases'
-import useExpenses from '../hooks/useExpenses'
+import useResource from '../hooks/useResource'
+import { retailApi } from '../api/retail'
+import type { ReportFilter } from '../api/contracts'
 import useCurrentDate from '../hooks/useCurrentDate'
 
 import {
@@ -21,9 +21,6 @@ import {
   formatBusinessDate,
 } from '../utils/businessDate'
 
-import {
-  buildFinancialReport,
-} from '../utils/reports'
 
 import { formatCurrency } from '../utils/currency'
 
@@ -84,21 +81,6 @@ function MoneyRow({
 }
 
 export default function Reports() {
-  const {
-    sales,
-    storageError: salesError,
-  } = useSales()
-
-  const {
-    purchases,
-    storageError: purchasesError,
-  } = usePurchases()
-
-  const {
-    expenses,
-    storageError: expensesError,
-  } = useExpenses()
-
   const currentDate = useCurrentDate()
 
   const today = getBusinessDate(currentDate)
@@ -111,9 +93,6 @@ export default function Reports() {
 
   const [customEnd, setCustomEnd] =
     useState(today)
-
-  const storageError =
-    salesError || purchasesError || expensesError
 
   const startDate =
     period === 'week'
@@ -135,16 +114,17 @@ export default function Reports() {
     startDate <= endDate &&
     endDate <= today
 
-  const report =
-    validRange && !storageError
-      ? buildFinancialReport({
-          sales,
-          expenses,
-          purchases,
-          startDate,
-          endDate,
-        })
-      : null
+  const filter: ReportFilter = { period: 'custom', startDate, endDate }
+  const { data, storageError } = useResource(`financial:${startDate}:${endDate}`, async () => (await retailApi.reports.financial(filter)).data, validRange)
+  const report = data && validRange && !storageError ? {
+    ...data,
+    revenue: data.salesRevenue,
+    purchaseTotal: data.totalPurchases,
+    moneyIn: data.salesRevenue,
+    moneyOut: data.supplierPayments + data.operatingExpenses,
+    cashSales: data.paymentBreakdown.find(row => row.paymentMethod === 'cash')?.total ?? 0,
+    mpesaSales: data.paymentBreakdown.find(row => row.paymentMethod === 'mpesa')?.total ?? 0,
+  } : null
 
   return (
     <div className="space-y-6">
@@ -311,7 +291,7 @@ export default function Reports() {
               </p>
 
               <p className="mt-2 text-xl font-bold">
-                {report.revenue > 0
+                {report.grossMargin !== null
                   ? `${report.grossMargin.toFixed(1)}%`
                   : '—'}
               </p>
@@ -323,7 +303,7 @@ export default function Reports() {
               </p>
 
               <p className="mt-2 text-xl font-bold">
-                {report.revenue > 0
+                {report.operatingMargin !== null
                   ? `${report.operatingMargin.toFixed(1)}%`
                   : '—'}
               </p>
@@ -369,6 +349,8 @@ export default function Reports() {
                   amount={report.operatingProfit}
                   strong
                 />
+                <MoneyRow label="Recorded Inventory Losses" amount={-report.inventoryLosses} />
+                <MoneyRow label="Adjusted Operating Profit" amount={report.adjustedOperatingProfit} strong />
               </div>
             </section>
 
@@ -507,7 +489,7 @@ export default function Reports() {
                 />
 
                 <MoneyRow
-                  label="Current Outstanding Balance"
+                  label="Outstanding at End of Period"
                   amount={report.supplierOutstanding}
                   strong
                 />
@@ -573,9 +555,7 @@ export default function Reports() {
           </section>
 
           <p className="text-xs leading-relaxed text-slate-500">
-            Development reports use browser records.
-            Profit excludes unrecorded costs, stock
-            losses, taxes and other accounting adjustments.
+            Reports use PostgreSQL records. Adjusted profit includes recorded damage, expiry and missing-stock costs; unrecorded costs, taxes and other accounting adjustments are excluded. Recorded money movement is not the actual till balance.
           </p>
         </>
       )}

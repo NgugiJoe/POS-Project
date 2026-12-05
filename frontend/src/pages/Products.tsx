@@ -133,18 +133,18 @@ export default function Products() {
     setEditingProduct(null)
   }
 
-  function handleSave(
+  async function handleSave(
     input: ProductInput,
     openingStock: number,
   ) {
     if (editingProduct) {
-      updateProduct(editingProduct.id, input)
+      await updateProduct(editingProduct.id, input)
 
       setNotification(
         'Product updated successfully.',
       )
     } else {
-      createProduct(input, openingStock)
+      await createProduct(input, openingStock)
 
       setNotification(
         'Product created successfully.',
@@ -154,12 +154,12 @@ export default function Products() {
     closeForm()
   }
 
-  function handleToggleStatus(id: number) {
+  async function handleToggleStatus(id: number) {
     setError('')
     setNotification('')
 
     try {
-      toggleProductStatus(id)
+      await toggleProductStatus(id)
 
       setNotification(
         'Product status updated successfully.',
@@ -220,8 +220,7 @@ export default function Products() {
         className="rounded-lg border border-blue-200
                    bg-blue-50 p-3 text-sm text-blue-800"
       >
-        Development mode — products are saved in
-        this browser only.
+        Products are stored in PostgreSQL.
       </div>
 
       {/* Success notification */}
@@ -267,7 +266,7 @@ export default function Products() {
       >
         <StatCard
           title="Total Products"
-          value={String(products.length)}
+          value={storageError ? '—' : String(products.length)}
           description="All registered products"
           icon={Package}
           variant="blue"
@@ -275,7 +274,7 @@ export default function Products() {
 
         <StatCard
           title="Active Products"
-          value={String(activeProducts.length)}
+          value={storageError ? '—' : String(activeProducts.length)}
           description="Available in the catalogue"
           icon={CheckCircle}
           variant="green"
@@ -283,7 +282,7 @@ export default function Products() {
 
         <StatCard
           title="Low Stock"
-          value={String(lowStockProducts.length)}
+          value={storageError ? '—' : String(lowStockProducts.length)}
           description="Products requiring restocking"
           icon={AlertTriangle}
           variant="orange"
