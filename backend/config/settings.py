@@ -70,6 +70,7 @@ INSTALLED_APPS = [
     "apps.products.apps.ProductsConfig",
     "apps.inventory.apps.InventoryConfig",
     "apps.sales.apps.SalesConfig",
+    "apps.purchases.apps.PurchasesConfig",
 ]
 
 
